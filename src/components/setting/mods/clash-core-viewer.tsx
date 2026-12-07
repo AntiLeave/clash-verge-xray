@@ -2,89 +2,32 @@ import {
   RestartAltRounded,
   SwitchAccessShortcutRounded,
 } from '@mui/icons-material'
-import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  List,
-  ListItemButton,
-  ListItemText,
-} from '@mui/material'
+import { Box, Button, Typography } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import type { Ref } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { closeAllConnections } from 'tauri-plugin-mihomo-api'
 
 import { BaseDialog, DialogRef } from '@/components/base'
-import { useClash, useClashInfo } from '@/hooks/use-clash'
-import { useVerge } from '@/hooks/use-verge'
-import { changeClashCore, restartCore, upgradeClashCore } from '@/services/cmds'
+import { useClash } from '@/hooks/use-clash'
+import { restartCore, upgradeClashCore } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 
 import { useSettingDialog } from '../settings-search-context'
 
-const VALID_CORE = [
-  {
-    name: 'Xray',
-    core: 'verge-xray',
-    chipKey: 'settings.modals.clashCore.variants.release',
-  },
-]
-
 export function ClashCoreViewer({ ref }: { ref?: Ref<DialogRef> }) {
   const { t } = useTranslation()
-
-  const { verge, mutateVerge } = useVerge()
-  const { mutateVersion } = useClash()
-  const { invalidateClashConfig } = useClashInfo()
+  const { version, mutateVersion } = useClash()
 
   const [open, setOpen] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
   const [restarting, setRestarting] = useState(false)
-  const [changingCore, setChangingCore] = useState<string | null>(null)
 
   useSettingDialog(ref, 'clash-core-viewer', open, () => ({
     open: () => setOpen(true),
     close: () => setOpen(false),
   }))
-
-  const { clash_core = 'verge-xray' } = verge ?? {}
-
-  const onCoreChange = useLockFn(async (core: string) => {
-    if (core === clash_core) return
-
-    try {
-      setChangingCore(core)
-      void mutate(() => closeAllConnections(), {
-        id: 'close-all-connections',
-        errorNotice: false,
-      })
-      const result = await mutate(() => changeClashCore(core), {
-        id: 'change-clash-core',
-        errorNotice: false,
-      })
-      if (!result.ok) return
-      const errorMsg = result.value
-
-      if (errorMsg) {
-        showNotice.error(errorMsg)
-        setChangingCore(null)
-        return
-      }
-
-      mutateVerge()
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      invalidateClashConfig()
-      mutateVersion()
-    } catch (err) {
-      showNotice.error(err)
-    } finally {
-      setChangingCore(null)
-    }
-  })
 
   const onRestart = useLockFn(async () => {
     try {
@@ -95,6 +38,7 @@ export function ClashCoreViewer({ ref }: { ref?: Ref<DialogRef> }) {
           'settings.feedback.notifications.clash.restartSuccess',
         ),
       })
+      mutateVersion()
       setRestarting(false)
     } catch {
       setRestarting(false)
@@ -114,6 +58,7 @@ export function ClashCoreViewer({ ref }: { ref?: Ref<DialogRef> }) {
           )
         },
       })
+      mutateVersion()
     } catch {
       // the funnel already notified
     } finally {
@@ -134,7 +79,7 @@ export function ClashCoreViewer({ ref }: { ref?: Ref<DialogRef> }) {
               startIcon={<SwitchAccessShortcutRounded />}
               loadingPosition="start"
               loading={upgrading}
-              disabled={restarting || changingCore !== null}
+              disabled={restarting}
               sx={{ marginRight: '8px' }}
               data-setting-target="core-upgrade"
               onClick={onUpgrade}
@@ -156,41 +101,23 @@ export function ClashCoreViewer({ ref }: { ref?: Ref<DialogRef> }) {
           </Box>
         </Box>
       }
-      contentSx={{
-        pb: 0,
-        width: 400,
-        height: 180,
-        overflowY: 'auto',
-        userSelect: 'text',
-        marginTop: '-8px',
-      }}
+      contentSx={{ width: 400 }}
       disableOk
       cancelBtn={t('shared.actions.close')}
       onClose={() => setOpen(false)}
       onCancel={() => setOpen(false)}
     >
-      <List
-        component="nav"
+      <Box
         data-settings-dialog="clash-core-viewer"
-        data-setting-target="core-variants"
+        data-setting-target="clash-core-viewer"
         tabIndex={-1}
+        sx={{ py: 1 }}
       >
-        {VALID_CORE.map((each) => (
-          <ListItemButton
-            key={each.core}
-            selected={each.core === clash_core}
-            onClick={() => onCoreChange(each.core)}
-            disabled={changingCore !== null || restarting || upgrading}
-          >
-            <ListItemText primary={each.name} secondary={`/${each.core}`} />
-            {changingCore === each.core ? (
-              <CircularProgress size={20} sx={{ mr: 1 }} />
-            ) : (
-              <Chip label={t(each.chipKey)} size="small" />
-            )}
-          </ListItemButton>
-        ))}
-      </List>
+        <Typography variant="subtitle1">Xray</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {version}
+        </Typography>
+      </Box>
     </BaseDialog>
   )
 }

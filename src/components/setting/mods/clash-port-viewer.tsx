@@ -20,11 +20,8 @@ import { type ProxyPortSettings, saveProxyPorts } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 import type { TranslationKey } from '@/types/generated/i18n-keys'
-import getSystem from '@/utils/get-system'
 
 import { useSettingDialog } from '../settings-search-context'
-
-const OS = getSystem()
 
 interface ClashPortViewerRef {
   open: () => void
@@ -47,16 +44,6 @@ const LISTENERS: {
     key: 'http',
     label: 'settings.modals.clashPort.fields.http',
     visible: true,
-  },
-  {
-    key: 'redir',
-    label: 'settings.modals.clashPort.fields.redir',
-    visible: OS !== 'windows',
-  },
-  {
-    key: 'tproxy',
-    label: 'settings.modals.clashPort.fields.tproxy',
-    visible: OS === 'linux',
   },
 ]
 

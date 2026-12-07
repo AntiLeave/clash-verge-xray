@@ -134,7 +134,7 @@ pub(crate) fn build_tun(config: &Mapping, ipv6: bool, fake_ip: bool) -> Option<J
         device = if cfg!(target_os = "macos") {
             "utun10".to_owned()
         } else {
-            "verge-xray".to_owned()
+            "Xray".to_owned()
         };
     }
 

@@ -32,44 +32,22 @@ interface IConfigData {
     'allow-origins': string[]
   }
   secret: string
-  'unified-delay': boolean
   tun: {
-    stack: string
-    device: string
-    'auto-route': boolean
-    'auto-redirect'?: boolean
-    'auto-detect-interface': boolean
-    'dns-hijack': string[]
-    'dns-mode'?: string
-    'route-exclude-address'?: string[]
-    'strict-route': boolean
-    mtu: number
+    device?: string
+    'auto-route'?: boolean
+    'auto-detect-interface'?: boolean
+    'strict-route'?: boolean
+    mtu?: number
   }
   dns?: {
     enable?: boolean
-    listen?: string
     'enhanced-mode'?: 'fake-ip' | 'redir-host'
     'fake-ip-range'?: string
-    'fake-ip-range6'?: string
+    ipv6?: boolean
     'fake-ip-filter'?: string[]
-    'fake-ip-filter-mode'?: 'blacklist' | 'whitelist'
-    'prefer-h3'?: boolean
-    'respect-rules'?: boolean
     nameserver?: string[]
-    fallback?: string[]
-    'default-nameserver'?: string[]
-    'proxy-server-nameserver'?: string[]
-    'direct-nameserver'?: string[]
-    'direct-nameserver-follow-policy'?: boolean
     'nameserver-policy'?: Record<string, any>
-    'use-hosts'?: boolean
-    'use-system-hosts'?: boolean
-    'fallback-filter'?: {
-      geoip?: boolean
-      'geoip-code'?: string
-      ipcidr?: string[]
-      domain?: string[]
-    }
+    hosts?: Record<string, any>
   }
   tunnels?: {
     network: string[]

@@ -9,87 +9,45 @@ import {
 } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import type { Ref } from 'react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  BaseDialog,
-  BaseSplitChipEditor,
-  TooltipIcon,
-  DialogRef,
-  Switch,
-} from '@/components/base'
+import { BaseDialog, DialogRef, Switch } from '@/components/base'
 import { useClash } from '@/hooks/use-clash'
 import { enhanceProfiles } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 import getSystem from '@/utils/get-system'
-import { areValidIpCidrs } from '@/utils/network'
 
 import { useSettingDialog } from '../settings-search-context'
 
-import { DnsModeSwitch } from './dns-mode-switch'
-import { StackModeSwitch } from './stack-mode-switch'
-
 const OS = getSystem()
 
-const splitRouteExcludeAddress = (value: string) =>
-  value
-    .split(/[,\n;\r]+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
+const defaultTun = (): IConfigData['tun'] => ({
+  device: '',
+  'auto-route': true,
+  'auto-detect-interface': true,
+  'strict-route': false,
+  mtu: 1500,
+})
 
 export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
   const { t } = useTranslation()
-
   const { clash, mutateClash, patchClash } = useClash()
 
   const [open, setOpen] = useState(false)
-  const [values, setValues] = useState({
-    stack: 'mips',
-    device: OS === 'macos' ? 'utun1024' : 'Mihomo',
-    autoRoute: true,
-    routeExcludeAddress: '',
-    autoRedirect: false,
-    autoDetectInterface: true,
-    dnsHijack: ['any:53'],
-    strictRoute: false,
-    mtu: 1500 as number | undefined,
-    dnsMode: '',
-  })
-
-  const routeExcludeAddressItems = useMemo(
-    () => splitRouteExcludeAddress(values.routeExcludeAddress),
-    [values.routeExcludeAddress],
-  )
-  const routeExcludeAddressError =
-    values.autoRoute &&
-    routeExcludeAddressItems.length > 0 &&
-    !areValidIpCidrs(routeExcludeAddressItems)
-  const routeExcludeAddressHelperText = routeExcludeAddressError
-    ? t('settings.modals.tun.messages.invalidRouteExcludeAddress')
-    : t('settings.modals.tun.messages.routeExcludeAddressHint')
+  const [values, setValues] = useState(defaultTun)
 
   useSettingDialog(ref, 'tun-viewer', open, () => ({
     open: () => {
       setOpen(true)
-      const nextAutoRoute = clash?.tun['auto-route'] ?? true
-      const rawAutoRedirect = clash?.tun['auto-redirect'] ?? false
-      const computedAutoRedirect =
-        OS === 'linux' ? (nextAutoRoute ? rawAutoRedirect : false) : false
+      const device = clash?.tun.device ?? ''
       setValues({
-        stack: clash?.tun.stack ?? 'mips',
-        device: clash?.tun.device ?? (OS === 'macos' ? 'utun1024' : 'Mihomo'),
-        autoRoute: nextAutoRoute,
-        routeExcludeAddress: (clash?.tun['route-exclude-address'] ?? []).join(
-          ',',
-        ),
-        autoRedirect: computedAutoRedirect,
-        autoDetectInterface: clash?.tun['auto-detect-interface'] ?? true,
-        dnsHijack: clash?.tun['dns-hijack'] ?? ['any:53'],
-        strictRoute: clash?.tun['strict-route'] ?? false,
+        device,
+        'auto-route': clash?.tun['auto-route'] ?? true,
+        'auto-detect-interface': clash?.tun['auto-detect-interface'] ?? true,
+        'strict-route': clash?.tun['strict-route'] ?? false,
         mtu: clash?.tun.mtu ?? 1500,
-        dnsMode: clash?.tun['dns-mode'] ?? '',
       })
     },
     close: () => setOpen(false),
@@ -97,44 +55,15 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
 
   const onSave = useLockFn(async () => {
     try {
-      const routeExcludeAddress = routeExcludeAddressItems
-
-      if (routeExcludeAddressError) {
-        showNotice.error(
-          'settings.modals.tun.messages.invalidRouteExcludeAddress',
-        )
-        return
-      }
-
       const tun: IConfigData['tun'] = {
-        stack: values.stack,
-        device:
-          values.device === ''
-            ? OS === 'macos'
-              ? 'utun1024'
-              : 'Mihomo'
-            : values.device,
-        'auto-route': values.autoRoute,
-        'route-exclude-address': routeExcludeAddress,
-        ...(OS === 'linux'
-          ? {
-              'auto-redirect': values.autoRedirect,
-            }
-          : {}),
-        'auto-detect-interface': values.autoDetectInterface,
-        'dns-hijack': values.dnsHijack[0] === '' ? [] : values.dnsHijack,
-        'dns-mode': values.dnsMode,
-        'strict-route': values.strictRoute,
+        device: values.device,
+        'auto-route': values['auto-route'],
+        'auto-detect-interface': values['auto-detect-interface'],
+        'strict-route': values['strict-route'],
         mtu: values.mtu ?? 1500,
       }
       await patchClash({ tun })
-      await mutateClash(
-        (old) => ({
-          ...old!,
-          tun,
-        }),
-        false,
-      )
+      await mutateClash((old) => ({ ...old!, tun }), false)
       setOpen(false)
       showNotice.success('settings.modals.tun.messages.applied')
       void mutate(() => enhanceProfiles(), {
@@ -159,42 +88,10 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
             variant="outlined"
             size="small"
             onClick={async () => {
-              const tun: IConfigData['tun'] = {
-                stack: 'mips',
-                device: OS === 'macos' ? 'utun1024' : 'Mihomo',
-                'auto-route': true,
-                ...(OS === 'linux'
-                  ? {
-                      'auto-redirect': false,
-                    }
-                  : {}),
-                'auto-detect-interface': true,
-                'dns-hijack': ['any:53'],
-                'route-exclude-address': [],
-                'dns-mode': '',
-                'strict-route': false,
-                mtu: 1500,
-              }
-              setValues({
-                stack: 'mips',
-                device: OS === 'macos' ? 'utun1024' : 'Mihomo',
-                autoRoute: true,
-                routeExcludeAddress: '',
-                autoRedirect: false,
-                autoDetectInterface: true,
-                dnsHijack: ['any:53'],
-                strictRoute: false,
-                mtu: 1500,
-                dnsMode: '',
-              })
+              const tun = defaultTun()
+              setValues(tun)
               await patchClash({ tun })
-              await mutateClash(
-                (old) => ({
-                  ...old!,
-                  tun,
-                }),
-                false,
-              )
+              await mutateClash((old) => ({ ...old!, tun }), false)
             }}
           >
             {t('shared.actions.resetToDefault')}
@@ -211,44 +108,6 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
       <span data-settings-dialog="tun-viewer" />
       <List>
         <ListItem
-          data-setting-target="settings.modals.tun.fields.stack"
-          sx={{ padding: '5px 2px' }}
-        >
-          <ListItemText primary={t('settings.modals.tun.fields.stack')} />
-          <StackModeSwitch
-            value={values.stack}
-            onChange={(value) => {
-              setValues((v) => ({
-                ...v,
-                stack: value,
-              }))
-            }}
-          />
-        </ListItem>
-
-        <ListItem
-          data-setting-target="settings.modals.tun.fields.dnsMode"
-          sx={{ padding: '5px 2px' }}
-        >
-          <ListItemText
-            primary={t('settings.modals.tun.fields.dnsMode')}
-            sx={{ maxWidth: 'fit-content' }}
-          />
-          <TooltipIcon
-            title={t('settings.modals.tun.tooltips.dnsMode')}
-            sx={{ opacity: 0.7 }}
-          />
-          <Box sx={{ marginLeft: 'auto' }}>
-            <DnsModeSwitch
-              value={values.dnsMode}
-              onChange={(value) => {
-                setValues((v) => ({ ...v, dnsMode: value }))
-              }}
-            />
-          </Box>
-        </ListItem>
-
-        <ListItem
           data-setting-target="settings.modals.tun.fields.device"
           sx={{ padding: '5px 2px' }}
         >
@@ -261,7 +120,7 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
             spellCheck="false"
             sx={{ width: 250 }}
             value={values.device}
-            placeholder="Mihomo"
+            placeholder={OS === 'macos' ? 'utun10' : 'Xray'}
             onChange={(e) =>
               setValues((v) => ({ ...v, device: e.target.value }))
             }
@@ -275,44 +134,12 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
           <ListItemText primary={t('settings.modals.tun.fields.autoRoute')} />
           <Switch
             edge="end"
-            checked={values.autoRoute}
-            onChange={(_, c) =>
-              setValues((v) => ({
-                ...v,
-                autoRoute: c,
-                autoRedirect: c ? v.autoRedirect : false,
-              }))
+            checked={values['auto-route']}
+            onChange={(_, checked) =>
+              setValues((v) => ({ ...v, 'auto-route': checked }))
             }
           />
         </ListItem>
-
-        {OS === 'linux' && (
-          <ListItem
-            data-setting-target="settings.modals.tun.fields.autoRedirect"
-            sx={{ padding: '5px 2px' }}
-          >
-            <ListItemText
-              primary={t('settings.modals.tun.fields.autoRedirect')}
-              sx={{ maxWidth: 'fit-content' }}
-            />
-            <TooltipIcon
-              title={t('settings.modals.tun.tooltips.autoRedirect')}
-              sx={{ opacity: values.autoRoute ? 0.7 : 0.3 }}
-            />
-            <Switch
-              edge="end"
-              checked={values.autoRedirect}
-              onChange={(_, c) =>
-                setValues((v) => ({
-                  ...v,
-                  autoRedirect: v.autoRoute ? c : v.autoRedirect,
-                }))
-              }
-              disabled={!values.autoRoute}
-              sx={{ marginLeft: 'auto' }}
-            />
-          </ListItem>
-        )}
 
         <ListItem
           data-setting-target="settings.modals.tun.fields.strictRoute"
@@ -321,8 +148,10 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
           <ListItemText primary={t('settings.modals.tun.fields.strictRoute')} />
           <Switch
             edge="end"
-            checked={values.strictRoute}
-            onChange={(_, c) => setValues((v) => ({ ...v, strictRoute: c }))}
+            checked={values['strict-route']}
+            onChange={(_, checked) =>
+              setValues((v) => ({ ...v, 'strict-route': checked }))
+            }
           />
         </ListItem>
 
@@ -335,29 +164,9 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
           />
           <Switch
             edge="end"
-            checked={values.autoDetectInterface}
-            onChange={(_, c) =>
-              setValues((v) => ({ ...v, autoDetectInterface: c }))
-            }
-          />
-        </ListItem>
-
-        <ListItem
-          data-setting-target="settings.modals.tun.fields.dnsHijack"
-          sx={{ padding: '5px 2px' }}
-        >
-          <ListItemText primary={t('settings.modals.tun.fields.dnsHijack')} />
-          <TextField
-            autoComplete="new-password"
-            size="small"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck="false"
-            sx={{ width: 250 }}
-            value={values.dnsHijack.join(',')}
-            placeholder={t('settings.modals.tun.tooltips.dnsHijack')}
-            onChange={(e) =>
-              setValues((v) => ({ ...v, dnsHijack: e.target.value.split(',') }))
+            checked={values['auto-detect-interface']}
+            onChange={(_, checked) =>
+              setValues((v) => ({ ...v, 'auto-detect-interface': checked }))
             }
           />
         </ListItem>
@@ -386,31 +195,6 @@ export function TunViewer({ ref }: { ref?: Ref<DialogRef> }) {
             }}
           />
         </ListItem>
-
-        <BaseSplitChipEditor
-          value={values.routeExcludeAddress}
-          placeholder="192.168.0.0/16"
-          ariaLabel={t('settings.modals.tun.fields.routeExcludeAddress')}
-          disabled={!values.autoRoute}
-          error={routeExcludeAddressError}
-          helperText={routeExcludeAddressHelperText}
-          onChange={(nextValue) =>
-            setValues((v) => ({ ...v, routeExcludeAddress: nextValue }))
-          }
-          renderHeader={(modeToggle) => (
-            <ListItem
-              data-setting-target="settings.modals.tun.fields.routeExcludeAddress"
-              sx={{ padding: '5px 2px' }}
-            >
-              <ListItemText
-                primary={t('settings.modals.tun.fields.routeExcludeAddress')}
-              />
-              {modeToggle ? (
-                <Box sx={{ marginLeft: 'auto' }}>{modeToggle}</Box>
-              ) : null}
-            </ListItem>
-          )}
-        />
       </List>
     </BaseDialog>
   )

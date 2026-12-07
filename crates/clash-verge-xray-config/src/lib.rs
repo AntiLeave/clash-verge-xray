@@ -220,10 +220,7 @@ fn tun_meta(config: &Mapping) -> TunMeta {
     let tun = get_mapping(config, "tun");
     TunMeta {
         enable: tun.and_then(|tun| get_bool(tun, "enable")).unwrap_or(false),
-        device: tun
-            .and_then(|tun| get_str(tun, "device"))
-            .unwrap_or("verge-xray")
-            .to_owned(),
+        device: tun.and_then(|tun| get_str(tun, "device")).unwrap_or("Xray").to_owned(),
         stack: tun.and_then(|tun| get_str(tun, "stack")).unwrap_or("Mixed").to_owned(),
         auto_route: tun.and_then(|tun| get_bool(tun, "auto-route")).unwrap_or(false),
         auto_detect_interface: tun

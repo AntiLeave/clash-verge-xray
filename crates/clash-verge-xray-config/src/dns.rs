@@ -91,17 +91,20 @@ pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warning
         "queryStrategy".to_owned(),
         JsonValue::String(if ipv6 { "UseIP" } else { "UseIPv4" }.to_owned()),
     );
-    if let Some(hosts) = get_mapping(dns_config, "hosts") {
-        let mut converted = Map::new();
+    let mut converted = Map::new();
+    for hosts in [get_mapping(dns_config, "hosts"), get_mapping(config, "hosts")]
+        .into_iter()
+        .flatten()
+    {
         for (domain, value) in hosts {
             let Some(domain) = domain.as_str() else {
                 continue;
             };
             converted.insert(domain.to_owned(), yaml_to_json(value));
         }
-        if !converted.is_empty() {
-            dns.insert("hosts".to_owned(), JsonValue::Object(converted));
-        }
+    }
+    if !converted.is_empty() {
+        dns.insert("hosts".to_owned(), JsonValue::Object(converted));
     }
     dns.insert("tag".to_owned(), JsonValue::String("dns".to_owned()));
 

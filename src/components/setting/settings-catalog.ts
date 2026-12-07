@@ -88,44 +88,10 @@ const clashPort = {
   dialog: 'clash-port-viewer',
 } satisfies GroupDefaults
 
-const controller = {
-  section: 'settings.sections.clash.title',
-  path: 'settings.sections.externalController.title',
-  dialog: 'controller-viewer',
-} satisfies GroupDefaults
-
-const externalControllerCors = {
-  section: 'settings.sections.clash.title',
-  path: 'settings.sections.externalCors.title',
-  dialog: 'external-controller-cors',
-} satisfies GroupDefaults
-
-const webUi = {
-  section: 'settings.sections.clash.title',
-  path: 'settings.sections.clash.title',
-  dialog: 'web-ui-viewer',
-  aliases: 'web ui viewer',
-} satisfies GroupDefaults
-
-const webUiActions = {
-  section: 'settings.sections.clash.title',
-  path: 'settings.modals.webUI.title',
-  dialog: 'web-ui-viewer',
-  fallback: 'web-ui-viewer',
-} satisfies GroupDefaults
-
 const clashCore = {
   section: 'settings.sections.clash.title',
   path: 'settings.sections.clash.form.fields.clashCore',
   dialog: 'clash-core-viewer',
-  fallback: 'core-variants',
-} satisfies GroupDefaults
-
-const coreVariants = {
-  section: 'settings.sections.clash.title',
-  path: 'settings.sections.clash.title',
-  dialog: 'clash-core-viewer',
-  aliases: 'core variants',
 } satisfies GroupDefaults
 
 const tunnels = {
@@ -215,24 +181,12 @@ const settingsCatalog: readonly SettingEntry[] = [
     },
   }),
   ...group(tun, {
-    'settings.modals.tun.fields.stack': 'stack TUN 虚拟网卡',
-    'settings.modals.tun.fields.dnsMode': 'dns mode TUN 虚拟网卡',
     'settings.modals.tun.fields.device': 'device TUN 虚拟网卡',
     'settings.modals.tun.fields.autoRoute': 'auto route TUN 虚拟网卡',
-    'settings.modals.tun.fields.autoRedirect': {
-      aliases: 'auto redirect TUN 虚拟网卡',
-      prerequisite: 'settings.modals.tun.fields.autoRoute',
-      platforms: ['linux'],
-    },
     'settings.modals.tun.fields.strictRoute': 'strict route TUN 虚拟网卡',
     'settings.modals.tun.fields.autoDetectInterface':
       'auto detect interface TUN 虚拟网卡',
-    'settings.modals.tun.fields.dnsHijack': 'dns hijack TUN 虚拟网卡',
     'settings.modals.tun.fields.mtu': 'mtu TUN 虚拟网卡',
-    'settings.modals.tun.fields.routeExcludeAddress': {
-      aliases: 'route exclude address TUN 虚拟网卡',
-      prerequisite: 'settings.modals.tun.fields.autoRoute',
-    },
     'shared.actions.resetToDefault': {
       id: 'tun-viewer-reset',
       aliases: 'tun viewer reset',
@@ -270,28 +224,12 @@ const settingsCatalog: readonly SettingEntry[] = [
   }),
   ...group(dns, {
     'settings.modals.dns.fields.enable': 'enable',
-    'settings.modals.dns.fields.listen': 'listen',
     'settings.modals.dns.fields.enhancedMode': 'enhancedMode',
     'settings.modals.dns.fields.fakeIpRange': 'fakeIpRange',
-    'settings.modals.dns.fields.fakeIpRange6': 'fakeIpRange6',
-    'settings.modals.dns.fields.fakeIpFilterMode': 'fakeIpFilterMode',
     'settings.modals.dns.fields.ipv6.label': 'label',
-    'settings.modals.dns.fields.preferH3.label': 'label',
-    'settings.modals.dns.fields.respectRules.label': 'label',
-    'settings.modals.dns.fields.useHosts.label': 'label',
-    'settings.modals.dns.fields.useSystemHosts.label': 'label',
-    'settings.modals.dns.fields.directPolicy.label': 'label',
-    'settings.modals.dns.fields.defaultNameserver.label': 'label',
     'settings.modals.dns.fields.nameserver.label': 'label',
-    'settings.modals.dns.fields.fallback.label': 'label',
-    'settings.modals.dns.fields.proxy.label': 'label',
-    'settings.modals.dns.fields.directNameserver.label': 'label',
     'settings.modals.dns.fields.fakeIpFilter.label': 'label',
     'settings.modals.dns.fields.nameserverPolicy.label': 'label',
-    'settings.modals.dns.fields.geoipFiltering.label': 'label',
-    'settings.modals.dns.fields.geoipCode': 'geoipCode',
-    'settings.modals.dns.fields.fallbackIpCidr.label': 'label',
-    'settings.modals.dns.fields.fallbackDomain.label': 'label',
     'settings.modals.dns.fields.hosts.label': 'label',
   }),
   ...group(dnsReset, {
@@ -301,71 +239,16 @@ const settingsCatalog: readonly SettingEntry[] = [
   }),
   ...group(clash, {
     'settings.sections.clash.form.fields.ipv6': 'ipv6 ',
-    'settings.sections.clash.form.fields.unifiedDelay': 'unified delay ',
     'settings.sections.clash.form.fields.logLevel': 'log level ',
     'settings.sections.clash.form.fields.portConfig': 'port config ',
   }),
   ...group(clashPort, {
     'settings.modals.clashPort.fields.socks': 'clash port viewer',
     'settings.modals.clashPort.fields.http': 'clash port viewer',
-    'settings.modals.clashPort.fields.redir': {
-      aliases: 'clash port viewer',
-      platforms: ['macos', 'linux'],
-    },
-    'settings.modals.clashPort.fields.tproxy': {
-      aliases: 'clash port viewer',
-      platforms: ['linux'],
-    },
     'settings.modals.clashPort.fields.mixed': 'clash port viewer',
     'settings.modals.clashPort.actions.random': {
       id: 'port-random',
       aliases: 'port random',
-    },
-  }),
-  ...group(clash, {
-    'settings.sections.clash.form.fields.external': 'external ',
-  }),
-  ...group(controller, {
-    'settings.sections.externalController.fields.enable': 'enable ',
-    'settings.sections.externalController.fields.address': {
-      aliases: 'address ',
-      prerequisite: 'settings.sections.externalController.fields.enable',
-    },
-    'settings.sections.externalController.fields.secret': {
-      aliases: 'secret ',
-      prerequisite: 'settings.sections.externalController.fields.enable',
-    },
-  }),
-  ...group(externalControllerCors, {
-    'settings.sections.externalCors.fields.allowPrivateNetwork':
-      'allow private network ',
-    'settings.sections.externalCors.fields.allowedOrigins': 'allowed origins ',
-    'settings.sections.externalCors.actions.add': 'add ',
-  }),
-  ...group(clash, {
-    'settings.sections.clash.form.fields.webUI': 'web ui ',
-  }),
-  ...group(webUi, {
-    'settings.modals.webUI.title': {
-      id: 'web-ui-viewer',
-    },
-  }),
-  ...group(webUiActions, {
-    'shared.actions.new': {
-      id: 'web-ui-new',
-      aliases: 'web ui new',
-    },
-    'shared.actions.edit': {
-      id: 'web-ui-edit',
-      aliases: 'web ui edit',
-    },
-    'shared.actions.delete': {
-      id: 'web-ui-delete',
-      aliases: 'web ui delete',
-    },
-    'settings.modals.webUI.actions.openUrl': {
-      id: 'web-ui-open',
-      aliases: 'web ui open',
     },
   }),
   ...group(clash, {
@@ -381,17 +264,11 @@ const settingsCatalog: readonly SettingEntry[] = [
       aliases: 'core restart',
     },
   }),
-  ...group(coreVariants, {
-    'settings.sections.clash.form.fields.clashCore': {
-      id: 'core-variants',
-    },
-  }),
   ...group(clash, {
     'settings.sections.clash.form.fields.openUwpTool': {
       aliases: 'open uwp tool ',
       platforms: ['windows'],
     },
-    'settings.sections.clash.form.fields.updateGeoData': 'update geo data ',
     'settings.sections.clash.form.fields.tunnels.title': 'title ',
   }),
   ...group(tunnels, {
@@ -478,8 +355,6 @@ const settingsCatalog: readonly SettingEntry[] = [
     'settings.modals.misc.fields.appLogLevel': 'app log level',
     'settings.modals.misc.fields.appLogMaxSize': 'app log max size',
     'settings.modals.misc.fields.appLogMaxCount': 'app log max count',
-    'settings.modals.misc.fields.autoCloseConnections':
-      'auto close connections',
     'settings.modals.misc.fields.autoSwitchSelectorGroup':
       'auto switch select group',
     'settings.modals.misc.fields.autoCheckUpdate': 'auto check update',
