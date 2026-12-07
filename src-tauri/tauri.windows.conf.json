@@ -3,6 +3,12 @@
   "identifier": "io.github.clash-verge-rev.clash-verge-rev-xray",
   "bundle": {
     "targets": ["nsis"],
+    "resources": [
+      "resources",
+      "sidecar/wintun.dll",
+      "sidecar/geoip.dat",
+      "sidecar/geosite.dat"
+    ],
     "windows": {
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",

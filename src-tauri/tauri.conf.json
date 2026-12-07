@@ -12,12 +12,7 @@
       "icons/icon.ico",
       "icons/Assets.car"
     ],
-    "resources": [
-      "resources",
-      "sidecar/wintun.dll",
-      "sidecar/geoip.dat",
-      "sidecar/geosite.dat"
-    ],
+    "resources": ["resources", "sidecar/geoip.dat", "sidecar/geosite.dat"],
     "publisher": "Clash Verge Xray",
     "externalBin": ["sidecar/verge-xray"],
     "copyright": "GNU General Public License v3.0",
