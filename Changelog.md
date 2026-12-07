@@ -21,7 +21,7 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
-## Xray 内核分支
+## v0.1.0
 
 <details>
 <summary><strong> 🚀 优化改进 </strong></summary>
