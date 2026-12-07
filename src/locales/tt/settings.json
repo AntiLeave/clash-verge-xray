@@ -491,6 +491,9 @@
       "fields": {
         "stack": "Стек",
         "device": "Device Name",
+        "gateway": "IPv4 шлюзы",
+        "gateway6": "IPv6 шлюзы",
+        "routeAddress": "Маршрут адресы",
         "autoRoute": "Авто-маршрутлау",
         "routeExcludeAddress": "Route Exclude Address",
         "strictRoute": "Катгый маршрутлау",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "Керү юлының көйләнгән кыйммәтен куллану өчен буш калдырыгыз; башка TUN интерфейслары кулланган челтәрләрдән качыгыз",
+        "routeAddress": "Бу TUN эшкәртә торган CIDR маршрутлары. Буш булса, автоматик маршрут кабынганда 0.0.0.0/0 һәм ::/0 кулланыла",
         "dnsHijack": "Please use , to separate multiple DNS servers",
         "dnsMode": "Auto иске тәртипне саклый; hijack өчен Windows'ta Катгый маршрутлау яки Linux'ta Auto Redirect кирәк",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "Көйләүләр кулланылды",
+        "invalidGateway": "Дөрес IPv4/IPv6 CIDR шлюзын керетегез",
+        "invalidRouteAddress": "Дөрес IPv4/IPv6 CIDR маршрутларын керетегез",
         "invalidRouteExcludeAddress": "Дөрес CIDR блогын кертегез",
         "routeExcludeAddressHint": "IPv4/IPv6 CIDR блоклары гына хуплана, мәсәлән 192.168.0.0/16 яки fd00::/8"
       }

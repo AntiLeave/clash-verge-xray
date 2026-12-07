@@ -491,6 +491,9 @@
       "fields": {
         "stack": "TUN 模式堆栈",
         "device": "虚拟网卡名称",
+        "gateway": "IPv4 网关",
+        "gateway6": "IPv6 网关",
+        "routeAddress": "路由地址",
         "autoRoute": "自动设置全局路由",
         "routeExcludeAddress": "排除自定义网段",
         "strictRoute": "严格路由",
@@ -501,12 +504,16 @@
         "autoRedirect": "自动重定向"
       },
       "tooltips": {
+        "gateway": "留空使用内置默认值；避免与其他 TUN 接口使用相同网段",
+        "routeAddress": "此 TUN 接管的 CIDR 路由；留空时自动路由会使用 0.0.0.0/0 和 ::/0",
         "dnsHijack": "多个 DNS 服务器请使用 , 分隔",
         "dnsMode": "Auto 保持旧行为；hijack 需 Windows 开启严格路由或 Linux 开启自动重定向",
         "autoRedirect": "自动配置 nftables/iptables 的 TCP 重定向"
       },
       "messages": {
         "applied": "设置已应用",
+        "invalidGateway": "请输入有效的 IPv4/IPv6 CIDR 网关",
+        "invalidRouteAddress": "请输入有效的 IPv4/IPv6 CIDR 路由",
         "invalidRouteExcludeAddress": "请输入有效的 CIDR 网段",
         "routeExcludeAddressHint": "仅支持 IPv4/IPv6 CIDR，例如 192.168.0.0/16 或 fd00::/8"
       }

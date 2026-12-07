@@ -182,6 +182,10 @@ const settingsCatalog: readonly SettingEntry[] = [
   }),
   ...group(tun, {
     'settings.modals.tun.fields.device': 'device TUN 虚拟网卡',
+    'settings.modals.tun.fields.gateway': 'gateway ipv4 TUN 虚拟网卡 网关',
+    'settings.modals.tun.fields.gateway6': 'gateway ipv6 TUN 虚拟网卡 网关',
+    'settings.modals.tun.fields.routeAddress':
+      'route address TUN 虚拟网卡 路由',
     'settings.modals.tun.fields.autoRoute': 'auto route TUN 虚拟网卡',
     'settings.modals.tun.fields.strictRoute': 'strict route TUN 虚拟网卡',
     'settings.modals.tun.fields.autoDetectInterface':

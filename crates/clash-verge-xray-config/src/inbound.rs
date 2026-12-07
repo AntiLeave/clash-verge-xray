@@ -145,7 +145,20 @@ pub(crate) fn build_tun(config: &Mapping, ipv6: bool, fake_ip: bool) -> Option<J
     let auto_detect_interface = get_bool(tun, "auto-detect-interface").unwrap_or(false);
     let strict_route = get_bool(tun, "strict-route").unwrap_or(false);
 
-    let mut gateway = Vec::new();
+    let mut gateway = string_list(get(tun, "gateway"));
+    if gateway.is_empty() {
+        gateway.push("10.0.0.1/16".to_owned());
+        if ipv6 {
+            gateway.push("fc00::1/64".to_owned());
+        }
+    }
+    if !ipv6 {
+        gateway.retain(|address| !address.contains(':'));
+    }
+    if gateway.is_empty() {
+        gateway.push("10.0.0.1/16".to_owned());
+    }
+
     let mut route_address = string_list(get(tun, "route-address"));
     if route_address.is_empty() && auto_route {
         route_address.push("0.0.0.0/0".to_owned());
@@ -153,9 +166,11 @@ pub(crate) fn build_tun(config: &Mapping, ipv6: bool, fake_ip: bool) -> Option<J
             route_address.push("::/0".to_owned());
         }
     }
-    gateway.push("10.0.0.1/16".to_owned());
-    if ipv6 {
-        gateway.push("fc00::1/64".to_owned());
+    if !ipv6 {
+        route_address.retain(|address| !address.contains(':'));
+    }
+    if route_address.is_empty() && auto_route {
+        route_address.push("0.0.0.0/0".to_owned());
     }
 
     let dns = dns_bootstrap_servers(get_mapping(config, "dns"));

@@ -491,6 +491,9 @@
       "fields": {
         "stack": "스택",
         "device": "장치 이름",
+        "gateway": "IPv4 게이트웨이",
+        "gateway6": "IPv6 게이트웨이",
+        "routeAddress": "라우트 주소",
         "autoRoute": "자동 라우팅",
         "routeExcludeAddress": "라우트 제외 주소",
         "strictRoute": "엄격 라우팅",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "비워 두면 내장 기본값을 사용합니다. 다른 TUN 인터페이스에서 사용하는 서브넷은 피하세요",
+        "routeAddress": "이 TUN이 처리하는 CIDR 경로입니다. 비워 두면 자동 라우트가 활성화된 경우 0.0.0.0/0 및 ::/0을 사용합니다",
         "dnsHijack": "여러 DNS 서버는 쉼표(,)로 구분하세요",
         "dnsMode": "Auto는 기존 동작을 유지합니다. hijack은 Windows에서 엄격 라우팅 또는 Linux에서 Auto Redirect가 필요합니다",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "설정이 적용되었습니다",
+        "invalidGateway": "유효한 IPv4/IPv6 CIDR 게이트웨이를 입력하세요",
+        "invalidRouteAddress": "유효한 IPv4/IPv6 CIDR 경로를 입력하세요",
         "invalidRouteExcludeAddress": "유효한 CIDR 대역을 입력하세요",
         "routeExcludeAddressHint": "IPv4/IPv6 CIDR만 지원합니다. 예: 192.168.0.0/16 또는 fd00::/8"
       }

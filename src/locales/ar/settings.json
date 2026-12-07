@@ -491,6 +491,9 @@
       "fields": {
         "stack": "مكدس TUN",
         "device": "Device Name",
+        "gateway": "بوابة IPv4",
+        "gateway6": "بوابة IPv6",
+        "routeAddress": "عنوان التوجيه",
         "autoRoute": "توجيه تلقائي",
         "routeExcludeAddress": "عناوين مستثناة من التوجيه",
         "strictRoute": "توجيه صارم",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "اتركه فارغًا لاستخدام القيمة الافتراضية المضمنة؛ تجنب استخدام نفس الشبكات الفرعية لواجهات TUN الأخرى",
+        "routeAddress": "مسارات CIDR التي تديرها واجهة TUN هذه. عند تركه فارغًا يتم استخدام 0.0.0.0/0 و ::/0 عند تفعيل التوجيه التلقائي",
         "dnsHijack": "Please use , to separate multiple DNS servers",
         "dnsMode": "يحافظ Auto على السلوك القديم؛ يتطلب hijack تفعيل توجيه صارم على Windows أو Auto Redirect على Linux",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "تم تطبيق الإعدادات",
+        "invalidGateway": "يرجى إدخال بوابة CIDR صالحة لـ IPv4/IPv6",
+        "invalidRouteAddress": "يرجى إدخال مسارات CIDR صالحة لـ IPv4/IPv6",
         "invalidRouteExcludeAddress": "يرجى إدخال نطاق CIDR صالح",
         "routeExcludeAddressHint": "يتم دعم CIDR لـ IPv4/IPv6 فقط، مثل 192.168.0.0/16 أو fd00::/8"
       }

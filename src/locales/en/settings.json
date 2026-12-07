@@ -491,6 +491,9 @@
       "fields": {
         "stack": "Tun Stack",
         "device": "Device Name",
+        "gateway": "IPv4 Gateway",
+        "gateway6": "IPv6 Gateway",
+        "routeAddress": "Route Address",
         "autoRoute": "Auto Route",
         "routeExcludeAddress": "Route Exclude Address",
         "strictRoute": "Strict Route",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "Leave empty to use the built-in default; avoid subnets used by other TUN interfaces",
+        "routeAddress": "CIDR routes handled by this TUN. Empty uses 0.0.0.0/0 and ::/0 when Auto Route is enabled",
         "dnsHijack": "Please use , to separate multiple DNS servers",
         "dnsMode": "Auto keeps the legacy behavior; hijack requires Strict Route on Windows or Auto Redirect on Linux",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "Settings Applied",
+        "invalidGateway": "Please enter a valid IPv4/IPv6 CIDR gateway",
+        "invalidRouteAddress": "Please enter valid IPv4/IPv6 CIDR routes",
         "invalidRouteExcludeAddress": "Please enter a valid CIDR block",
         "routeExcludeAddressHint": "Only IPv4/IPv6 CIDR is supported, such as 192.168.0.0/16 or fd00::/8"
       }

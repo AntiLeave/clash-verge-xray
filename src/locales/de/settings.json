@@ -491,6 +491,9 @@
       "fields": {
         "stack": "TUN-Modus-Stack",
         "device": "Gerätename",
+        "gateway": "IPv4-Gateway",
+        "gateway6": "IPv6-Gateway",
+        "routeAddress": "Routenadresse",
         "autoRoute": "Globale Routing automatisch einstellen",
         "routeExcludeAddress": "Routen-Ausnahmeadressen",
         "strictRoute": "Strenges Routing",
@@ -501,12 +504,16 @@
         "autoRedirect": "Automatische Umleitung"
       },
       "tooltips": {
+        "gateway": "Leer lassen, um den integrierten Standard zu verwenden; Subnetze anderer TUN-Schnittstellen vermeiden",
+        "routeAddress": "Von diesem TUN verwaltete CIDR-Routen. Leer verwendet 0.0.0.0/0 und ::/0, wenn Automatische Route aktiviert ist",
         "dnsHijack": "Mehrere DNS-Server durch Kommas trennen",
         "dnsMode": "Auto behält das alte Verhalten bei; hijack erfordert Strenges Routing unter Windows oder Automatische Umleitung unter Linux",
         "autoRedirect": "Richtet TCP-Umleitungen per nftables/iptables automatisch ein"
       },
       "messages": {
         "applied": "Einstellungen angewendet",
+        "invalidGateway": "Bitte ein gültiges IPv4/IPv6-CIDR-Gateway eingeben",
+        "invalidRouteAddress": "Bitte gültige IPv4/IPv6-CIDR-Routen eingeben",
         "invalidRouteExcludeAddress": "Bitte geben Sie einen gültigen CIDR-Block ein",
         "routeExcludeAddressHint": "Es werden nur IPv4-/IPv6-CIDR-Blöcke unterstützt, z. B. 192.168.0.0/16 oder fd00::/8"
       }

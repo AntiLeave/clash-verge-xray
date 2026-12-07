@@ -1232,13 +1232,18 @@ export interface TranslationResources {
             device: string
             dnsHijack: string
             dnsMode: string
+            gateway: string
+            gateway6: string
             mtu: string
+            routeAddress: string
             routeExcludeAddress: string
             stack: string
             strictRoute: string
           }
           messages: {
             applied: string
+            invalidGateway: string
+            invalidRouteAddress: string
             invalidRouteExcludeAddress: string
             routeExcludeAddressHint: string
           }
@@ -1247,6 +1252,8 @@ export interface TranslationResources {
             autoRedirect: string
             dnsHijack: string
             dnsMode: string
+            gateway: string
+            routeAddress: string
           }
         }
         update: {

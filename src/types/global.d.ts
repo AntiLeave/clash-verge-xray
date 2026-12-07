@@ -34,7 +34,9 @@ interface IConfigData {
   secret: string
   tun: {
     device?: string
+    gateway?: string[]
     'auto-route'?: boolean
+    'route-address'?: string[]
     'auto-detect-interface'?: boolean
     'strict-route'?: boolean
     mtu?: number

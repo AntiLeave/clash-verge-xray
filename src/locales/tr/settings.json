@@ -491,6 +491,9 @@
       "fields": {
         "stack": "Tun Yığını",
         "device": "Aygıt Adı",
+        "gateway": "IPv4 Ağ Geçidi",
+        "gateway6": "IPv6 Ağ Geçidi",
+        "routeAddress": "Rota Adresi",
         "autoRoute": "Otomatik Yönlendirme",
         "routeExcludeAddress": "Yönlendirme Hariç Adresler",
         "strictRoute": "Katı Yönlendirme",
@@ -501,12 +504,16 @@
         "autoRedirect": "Otomatik Yönlendirme"
       },
       "tooltips": {
+        "gateway": "Yerleşik varsayılanı kullanmak için boş bırakın; diğer TUN arayüzlerinin kullandığı alt ağlardan kaçının",
+        "routeAddress": "Bu TUN tarafından yönetilen CIDR rotaları. Boş bırakılırsa Otomatik Rota etkinken 0.0.0.0/0 ve ::/0 kullanılır",
         "dnsHijack": "Birden fazla DNS sunucusunu ayırmak için lütfen , kullanın",
         "dnsMode": "Auto eski davranışı korur; hijack için Windows'ta Katı Yönlendirme veya Linux'ta Otomatik Yönlendirme gerekir",
         "autoRedirect": "nftables/iptables TCP yönlendirmelerini otomatik olarak yapılandırır"
       },
       "messages": {
         "applied": "Ayarlar Uygulandı",
+        "invalidGateway": "Geçerli bir IPv4/IPv6 CIDR ağ geçidi girin",
+        "invalidRouteAddress": "Geçerli IPv4/IPv6 CIDR rotaları girin",
         "invalidRouteExcludeAddress": "Lütfen geçerli bir CIDR bloğu girin",
         "routeExcludeAddressHint": "Yalnızca IPv4/IPv6 CIDR blokları desteklenir; örneğin 192.168.0.0/16 veya fd00::/8"
       }

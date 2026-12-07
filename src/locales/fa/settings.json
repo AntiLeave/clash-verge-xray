@@ -491,6 +491,9 @@
       "fields": {
         "stack": "انباشته Tun",
         "device": "Device Name",
+        "gateway": "دروازه IPv4",
+        "gateway6": "دروازه IPv6",
+        "routeAddress": "آدرس مسیر",
         "autoRoute": "مسیر خودکار",
         "routeExcludeAddress": "نشانی‌های مستثنا از مسیردهی",
         "strictRoute": "مسیر دقیق",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "برای استفاده از مقدار پیش‌فرض داخلی خالی بگذارید؛ از زیرشبکه‌های استفاده‌شده توسط رابط‌های TUN دیگر پرهیز کنید",
+        "routeAddress": "مسیرهای CIDR که این TUN مدیریت می‌کند. اگر خالی باشد، هنگام فعال بودن مسیریابی خودکار از 0.0.0.0/0 و ::/0 استفاده می‌شود",
         "dnsHijack": "لطفا برای جدا کردن چندین سرور DNS از , استفاده کنید.",
         "dnsMode": "Auto رفتار قدیمی را حفظ می‌کند؛ hijack در ویندوز نیاز به مسیر دقیق یا در لینوکس نیاز به Auto Redirect دارد",
         "autoRedirect": "پیکربندی خودکار ریدایرکت‌های TCP در nftables/iptables"
       },
       "messages": {
         "applied": "تنظیمات اعمال شد",
+        "invalidGateway": "لطفاً یک دروازه CIDR معتبر IPv4/IPv6 وارد کنید",
+        "invalidRouteAddress": "لطفاً مسیرهای CIDR معتبر IPv4/IPv6 وارد کنید",
         "invalidRouteExcludeAddress": "لطفاً یک محدوده CIDR معتبر وارد کنید",
         "routeExcludeAddressHint": "فقط CIDRهای IPv4/IPv6 پشتیبانی می‌شوند، مانند 192.168.0.0/16 یا fd00::/8"
       }

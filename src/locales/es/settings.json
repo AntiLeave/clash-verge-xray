@@ -491,6 +491,9 @@
       "fields": {
         "stack": "Pila del modo TUN",
         "device": "Device Name",
+        "gateway": "Puerta de enlace IPv4",
+        "gateway6": "Puerta de enlace IPv6",
+        "routeAddress": "Dirección de ruta",
         "autoRoute": "Configurar enrutamiento global automáticamente",
         "routeExcludeAddress": "Direcciones excluidas de ruta",
         "strictRoute": "Enrutamiento estricto",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "Déjalo vacío para usar el valor predeterminado integrado; evita subredes usadas por otras interfaces TUN",
+        "routeAddress": "Rutas CIDR gestionadas por este TUN. Si se deja vacío, se usan 0.0.0.0/0 y ::/0 cuando la ruta automática está activada",
         "dnsHijack": "Please use , to separate multiple DNS servers",
         "dnsMode": "Auto mantiene el comportamiento anterior; hijack requiere Enrutamiento estricto en Windows o Auto Redirect en Linux",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "Ajustes aplicados",
+        "invalidGateway": "Introduce una puerta de enlace CIDR IPv4/IPv6 válida",
+        "invalidRouteAddress": "Introduce rutas CIDR IPv4/IPv6 válidas",
         "invalidRouteExcludeAddress": "Introduce un bloque CIDR válido",
         "routeExcludeAddressHint": "Solo se admiten bloques CIDR de IPv4/IPv6, como 192.168.0.0/16 o fd00::/8"
       }

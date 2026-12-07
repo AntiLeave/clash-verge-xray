@@ -491,6 +491,9 @@
       "fields": {
         "stack": "TUNモードスタック",
         "device": "Device Name",
+        "gateway": "IPv4 ゲートウェイ",
+        "gateway6": "IPv6 ゲートウェイ",
+        "routeAddress": "ルートアドレス",
         "autoRoute": "グローバルルートを自動設定",
         "routeExcludeAddress": "ルート除外アドレス",
         "strictRoute": "厳格なルート",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "空欄の場合は組み込みの既定値を使用します。他の TUN インターフェースと同じサブネットを避けてください",
+        "routeAddress": "この TUN が処理する CIDR ルート。空欄で自動ルートが有効な場合は 0.0.0.0/0 と ::/0 を使用します",
         "dnsHijack": "Please use , to separate multiple DNS servers",
         "dnsMode": "Auto は従来の動作を維持します。hijack には Windows で厳格なルートまたは Linux で Auto Redirect が必要です",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "設定が適用されました",
+        "invalidGateway": "有効な IPv4/IPv6 CIDR ゲートウェイを入力してください",
+        "invalidRouteAddress": "有効な IPv4/IPv6 CIDR ルートを入力してください",
         "invalidRouteExcludeAddress": "有効な CIDR ブロックを入力してください",
         "routeExcludeAddressHint": "IPv4/IPv6 の CIDR のみ対応しています。例: 192.168.0.0/16、fd00::/8"
       }

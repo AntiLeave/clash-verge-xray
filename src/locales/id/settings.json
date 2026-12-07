@@ -491,6 +491,9 @@
       "fields": {
         "stack": "Tumpukan Tun",
         "device": "Device Name",
+        "gateway": "Gateway IPv4",
+        "gateway6": "Gateway IPv6",
+        "routeAddress": "Alamat Rute",
         "autoRoute": "Rute Otomatis",
         "routeExcludeAddress": "Alamat Pengecualian Rute",
         "strictRoute": "Rute Ketat",
@@ -501,12 +504,16 @@
         "autoRedirect": "Auto Redirect"
       },
       "tooltips": {
+        "gateway": "Biarkan kosong untuk memakai default bawaan; hindari subnet yang dipakai antarmuka TUN lain",
+        "routeAddress": "Rute CIDR yang ditangani TUN ini. Jika kosong, 0.0.0.0/0 dan ::/0 dipakai saat Rute Otomatis aktif",
         "dnsHijack": "Please use , to separate multiple DNS servers",
         "dnsMode": "Auto mempertahankan perilaku lama; hijack memerlukan Rute Ketat di Windows atau Auto Redirect di Linux",
         "autoRedirect": "Automatically configures nftables/iptables TCP redirects"
       },
       "messages": {
         "applied": "Pengaturan Diterapkan",
+        "invalidGateway": "Masukkan gateway CIDR IPv4/IPv6 yang valid",
+        "invalidRouteAddress": "Masukkan rute CIDR IPv4/IPv6 yang valid",
         "invalidRouteExcludeAddress": "Masukkan blok CIDR yang valid",
         "routeExcludeAddressHint": "Hanya CIDR IPv4/IPv6 yang didukung, seperti 192.168.0.0/16 atau fd00::/8"
       }

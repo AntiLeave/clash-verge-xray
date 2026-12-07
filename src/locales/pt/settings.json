@@ -491,6 +491,9 @@
       "fields": {
         "stack": "Stack do Tun",
         "device": "Nome do Dispositivo",
+        "gateway": "Gateway IPv4",
+        "gateway6": "Gateway IPv6",
+        "routeAddress": "Endereço de rota",
         "autoRoute": "Rota Automática",
         "routeExcludeAddress": "Endereços Excluídos da Rota",
         "strictRoute": "Rota Estrita",
@@ -501,12 +504,16 @@
         "autoRedirect": "Redirecionamento Automático"
       },
       "tooltips": {
+        "gateway": "Deixe vazio para usar o padrão integrado; evite sub-redes usadas por outras interfaces TUN",
+        "routeAddress": "Rotas CIDR gerenciadas por este TUN. Se vazio, usa 0.0.0.0/0 e ::/0 quando a Rota Automática está ativada",
         "dnsHijack": "Use , para separar vários servidores DNS",
         "dnsMode": "Auto mantém o comportamento antigo; hijack requer Rota Estrita no Windows ou Redirecionamento Automático no Linux",
         "autoRedirect": "Configura automaticamente os redirecionamentos TCP do nftables/iptables"
       },
       "messages": {
         "applied": "Configurações Aplicadas",
+        "invalidGateway": "Insira um gateway CIDR IPv4/IPv6 válido",
+        "invalidRouteAddress": "Insira rotas CIDR IPv4/IPv6 válidas",
         "invalidRouteExcludeAddress": "Insira um bloco CIDR válido",
         "routeExcludeAddressHint": "Somente CIDR IPv4/IPv6 é suportado, como 192.168.0.0/16 ou fd00::/8"
       }
