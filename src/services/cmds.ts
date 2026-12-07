@@ -175,6 +175,8 @@ export async function getProxyView(): Promise<ProxyViewV1> {
 
 // getClashLogs matches both patterns against every log line.
 const CLASH_LOG_REGEX = /time="(.+?)"\s+level=(.+?)\s+msg="(.+?)"/
+const XRAY_LOG_REGEX =
+  /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+\[(\w+)\]\s+(.*)$/
 const CLASH_LOG_NEW_REGEX = /(.+?)\s+(.+?)\s+(.+)/
 
 export async function getClashLogs() {
@@ -186,6 +188,14 @@ export async function getClashLogs() {
       const [_, _time, type, payload] = result
       const time = dayjs(_time).format('MM-DD HH:mm:ss')
       acc.push({ time, type, payload })
+      return acc
+    }
+
+    const xray = log.match(XRAY_LOG_REGEX)
+    if (xray) {
+      const [_, _time, type, payload] = xray
+      const time = dayjs(_time.replace(/\//g, '-')).format('MM-DD HH:mm:ss')
+      acc.push({ time, type: type.toLowerCase(), payload })
       return acc
     }
 

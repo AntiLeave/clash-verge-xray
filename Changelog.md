@@ -21,6 +21,17 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
+## Xray 内核分支
+
+<details>
+<summary><strong> 🚀 优化改进 </strong></summary>
+
+- 新增：内核由 mihomo 替换为 Xray，保留 Clash YAML 订阅、代理组与规则
+- 新增：使用独立的应用标识、安装路径与进程名，避免与原版 Clash Verge 冲突
+- 新增：不再安装或修改上游 Windows 服务，TUN 模式需以管理员身份运行
+
+</details>
+
 ## v2.6.0
 
 - **Mihomo 内核升级至 v1.19.34**

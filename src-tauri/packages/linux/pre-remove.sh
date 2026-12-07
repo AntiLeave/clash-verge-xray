@@ -1,5 +1,4 @@
 #!/bin/bash
-/usr/bin/clash-verge-service-uninstall
 
 . /etc/os-release
 
@@ -9,4 +8,3 @@ if [ "$ID" = "deepin" ]; then
         rm -vf "/usr/share/applications/clash-verge.desktop"
     fi
 fi
-

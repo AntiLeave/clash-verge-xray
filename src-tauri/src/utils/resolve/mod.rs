@@ -4,12 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::{
     config::Config,
     core::{
-        CoreManager, Timer,
-        handle::Handle,
-        hotkey::Hotkey,
-        logger,
-        manager::CoreFailure,
-        service::{SERVICE_MANAGER, ServiceManager},
+        CoreManager, Timer, handle::Handle, hotkey::Hotkey, logger, manager::CoreFailure, service::SERVICE_MANAGER,
         tray::Tray,
     },
     core::{auto_backup, lightweight::auto_lightweight_boot},
@@ -195,8 +190,6 @@ async fn init_verge_config_before_window() -> bool {
 }
 
 async fn init_service_manager() {
-    clash_verge_service_ipc::set_config(Some(ServiceManager::config())).await;
-
     SERVICE_MANAGER.detect_startup_status().await;
 }
 

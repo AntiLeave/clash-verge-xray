@@ -80,40 +80,41 @@ where
     Ok(ServiceInstallOutcome::Sidecar { reason })
 }
 
+fn service_unsupported<T>() -> CmdResult<T> {
+    Err(super::CommandFailure::coded(
+        "SERVICE_UNSUPPORTED",
+        "Service mode is not available in Clash Verge Xray. Run the app as administrator to use TUN mode.",
+    ))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn install_service() -> CmdResult<ServiceInstallOutcome> {
-    execute_service_operation_sync(ServiceStatus::InstallRequired, "SERVICE_INSTALL_FAILED").await
+    service_unsupported()
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn uninstall_service() -> CmdResult {
-    CoreManager::global()
-        .uninstall_service_and_start_sidecar()
-        .await
-        .map_err(|error| proxy_aware_coded_error(&error, "SERVICE_UNINSTALL_FAILED"))
+    service_unsupported()
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn reinstall_service() -> CmdResult<ServiceInstallOutcome> {
-    execute_service_operation_sync(ServiceStatus::ReinstallRequired, "SERVICE_REINSTALL_FAILED").await
+    service_unsupported()
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn repair_service() -> CmdResult<ServiceInstallOutcome> {
-    execute_service_operation_sync(ServiceStatus::ForceReinstallRequired, "SERVICE_REPAIR_FAILED").await
+    service_unsupported()
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn continue_with_sidecar() -> CmdResult {
-    crate::core::CoreManager::global()
-        .continue_with_sidecar(None)
-        .await
-        .map_err(|error| proxy_aware_coded_error(&error, "SERVICE_SIDECAR_FAILED"))
+    service_unsupported()
 }
 
 #[tauri::command]

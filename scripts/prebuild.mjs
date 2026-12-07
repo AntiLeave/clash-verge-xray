@@ -24,6 +24,9 @@ const PLATFORM_MAP = {
   'x86_64-pc-windows-msvc': 'win32',
   'i686-pc-windows-msvc': 'win32',
   'aarch64-pc-windows-msvc': 'win32',
+  'x86_64-pc-windows-gnu': 'win32',
+  'i686-pc-windows-gnu': 'win32',
+  'aarch64-pc-windows-gnullvm': 'win32',
   'x86_64-apple-darwin': 'darwin',
   'aarch64-apple-darwin': 'darwin',
   'x86_64-unknown-linux-gnu': 'linux',
@@ -37,6 +40,9 @@ const ARCH_MAP = {
   'x86_64-pc-windows-msvc': 'x64',
   'i686-pc-windows-msvc': 'ia32',
   'aarch64-pc-windows-msvc': 'arm64',
+  'x86_64-pc-windows-gnu': 'x64',
+  'i686-pc-windows-gnu': 'ia32',
+  'aarch64-pc-windows-gnullvm': 'arm64',
   'x86_64-apple-darwin': 'x64',
   'aarch64-apple-darwin': 'arm64',
   'x86_64-unknown-linux-gnu': 'x64',
@@ -198,7 +204,7 @@ const META_MAP = {
 }
 
 // Release discovery
-async function getLatestAlphaVersion() {
+async function _getLatestAlphaVersion() {
   if (!FORCE) {
     const cached = await getCachedVersion('META_ALPHA_VERSION')
     if (cached) {
@@ -232,7 +238,7 @@ async function getLatestAlphaVersion() {
   }
 }
 
-async function getLatestReleaseVersion() {
+async function _getLatestReleaseVersion() {
   if (!FORCE) {
     const cached = await getCachedVersion('META_VERSION')
     if (cached) {
@@ -271,7 +277,7 @@ if (!META_ALPHA_MAP[`${platform}-${arch}`]) {
   throw new Error(`mihomo alpha unsupported platform "${platform}-${arch}"`)
 }
 
-function mihomoAlpha() {
+function _mihomoAlpha() {
   const name = META_ALPHA_MAP[`${platform}-${arch}`]
   const isWin = platform === 'win32'
   const urlExt = isWin ? 'zip' : 'gz'
@@ -284,7 +290,7 @@ function mihomoAlpha() {
   }
 }
 
-function mihomo() {
+function _mihomo() {
   const name = META_MAP[`${platform}-${arch}`]
   const isWin = platform === 'win32'
   const urlExt = isWin ? 'zip' : 'gz'
@@ -341,7 +347,7 @@ async function downloadFile(url, outPath) {
   log_success(`download finished: ${url}`)
 }
 
-async function resolveSidecar(binInfo) {
+async function _resolveSidecar(binInfo) {
   const { name, targetFile, zipFile, exeFile, downloadURL } = binInfo
   const sidecarPath = path.join(SIDECAR_DIR, targetFile)
   await fsp.mkdir(SIDECAR_DIR, { recursive: true })
@@ -463,7 +469,7 @@ async function resolveResource(binInfo) {
 }
 
 // Windows NSIS plugin
-const resolvePlugin = async () => {
+const _resolvePlugin = async () => {
   const url =
     'https://nsis.sourceforge.io/mediawiki/images/e/ef/NSIS_Simple_Service_Plugin_Unicode_1.30.zip'
   const tempDir = path.join(TEMP_DIR, 'SimpleSC')
@@ -508,7 +514,7 @@ const resolvePlugin = async () => {
 }
 
 // Service executable permissions
-const resolveServicePermission = async () => {
+const _resolveServicePermission = async () => {
   const serviceExecutables = [
     'clash-verge-service*',
     'clash-verge-service-install*',
@@ -572,7 +578,7 @@ async function findExtractedFile(dir, fileName) {
   return null
 }
 
-async function resolveServiceBundle() {
+async function _resolveServiceBundle() {
   const files = SERVICE_BINARIES.map((name) => {
     const info = serviceFileInfo(name)
     return {
@@ -675,7 +681,7 @@ const CORE_HASHES_NSH = path.join(
   'windows',
   'core-hashes.nsh',
 )
-async function resolveCoreHashes() {
+async function _resolveCoreHashes() {
   const lines = []
   for (const [define, name] of [
     ['MIHOMO_SHA256', 'verge-mihomo'],
@@ -691,12 +697,12 @@ async function resolveCoreHashes() {
   log_success(`Generated ${CORE_HASHES_NSH}`)
 }
 
-const resolveMmdb = () =>
+const _resolveMmdb = () =>
   resolveResource({
     file: 'Country.mmdb',
     downloadURL: `https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb`,
   })
-const resolveASNMmdb = () =>
+const _resolveASNMmdb = () =>
   resolveResource({
     file: 'ASN.mmdb',
     downloadURL: `https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb`,
@@ -728,24 +734,138 @@ const resolveUnSetDnsScript = () =>
     localPath: path.join(cwd, 'scripts/unset_dns.sh'),
   })
 
+function xrayAssetName() {
+  const key = `${platform}-${arch}`
+  const assets = {
+    'win32-x64': 'Xray-windows-64.zip',
+    'win32-ia32': 'Xray-windows-32.zip',
+    'win32-arm64': 'Xray-windows-arm64-v8a.zip',
+    'darwin-x64': 'Xray-macos-64.zip',
+    'darwin-arm64': 'Xray-macos-arm64-v8a.zip',
+    'linux-x64': 'Xray-linux-64.zip',
+    'linux-ia32': 'Xray-linux-32.zip',
+    'linux-arm64': 'Xray-linux-arm64-v8a.zip',
+    'linux-arm': 'Xray-linux-arm32-v7a.zip',
+  }
+  const asset = assets[key]
+  if (!asset) {
+    throw new Error(`Xray unsupported platform "${key}"`)
+  }
+  return asset
+}
+
+async function getLatestXrayVersion() {
+  if (!FORCE) {
+    const cached = await getCachedVersion('XRAY_VERSION')
+    if (cached) return cached
+  }
+  const options = {
+    headers: { 'User-Agent': 'clash-verge-xray-prebuild' },
+  }
+  const httpProxy =
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy
+  if (httpProxy) options.agent = new HttpsProxyAgent(httpProxy)
+
+  const response = await fetch(
+    'https://api.github.com/repos/XTLS/Xray-core/releases/latest',
+    options,
+  )
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch the latest Xray release: ${response.status}`,
+    )
+  }
+  const release = await response.json()
+  const version = String(release.tag_name || '').replace(/^v/, '')
+  if (!version) throw new Error('Xray release has no tag')
+  await setCachedVersion('XRAY_VERSION', version)
+  log_info(`Latest Xray version: ${version}`)
+  return version
+}
+
+async function resolveXray() {
+  const version = await getLatestXrayVersion()
+  const assetName = xrayAssetName()
+  const isWin = platform === 'win32'
+  const sidecarName = `verge-xray-${SIDECAR_HOST}${isWin ? '.exe' : ''}`
+  const sidecarPath = path.join(SIDECAR_DIR, sidecarName)
+  const assets = isWin
+    ? ['wintun.dll', 'geoip.dat', 'geosite.dat']
+    : ['geoip.dat', 'geosite.dat']
+  const assetsPresent = assets.every((asset) =>
+    fs.existsSync(path.join(SIDECAR_DIR, asset)),
+  )
+  if (!FORCE && fs.existsSync(sidecarPath) && assetsPresent) {
+    log_success(`"verge-xray" already exists, skipping download`)
+    return
+  }
+
+  const base = `https://github.com/XTLS/Xray-core/releases/download/v${version}`
+  const tempDir = path.join(TEMP_DIR, 'xray')
+  const tempZip = path.join(tempDir, assetName)
+  const tempDigest = path.join(tempDir, `${assetName}.dgst`)
+  await fsp.mkdir(tempDir, { recursive: true })
+  try {
+    await downloadFile(`${base}/${assetName}`, tempZip)
+    await downloadFile(`${base}/${assetName}.dgst`, tempDigest)
+    const digestText = await fsp.readFile(tempDigest, 'utf8')
+    const expected = digestText
+      .split(/\r?\n/)
+      .find((line) => line.trim().startsWith('SHA2-256='))
+      ?.split('=')[1]
+      ?.trim()
+    const actual = await calculateFileHash(tempZip)
+    if (
+      !expected ||
+      !actual ||
+      expected.toLowerCase() !== actual.toLowerCase()
+    ) {
+      throw new Error(`Xray package digest mismatch: ${actual} != ${expected}`)
+    }
+
+    const zip = new AdmZip(tempZip)
+    zip.extractAllTo(tempDir, true)
+    const files = await fsp.readdir(tempDir)
+    const binary = files.find((file) => file === (isWin ? 'xray.exe' : 'xray'))
+    if (!binary) throw new Error('Xray package has no core binary')
+    await fsp.mkdir(SIDECAR_DIR, { recursive: true })
+    await fsp.mkdir(RESOURCES_DIR, { recursive: true })
+    await fsp.rename(path.join(tempDir, binary), sidecarPath)
+    if (!isWin) await fsp.chmod(sidecarPath, 0o755)
+
+    for (const asset of assets) {
+      const source = path.join(tempDir, asset)
+      if (!fs.existsSync(source)) continue
+      await fsp.copyFile(source, path.join(SIDECAR_DIR, asset))
+      await fsp.copyFile(source, path.join(RESOURCES_DIR, asset))
+    }
+    for (const [asset, target] of [
+      ['LICENSE', 'LICENSE-Xray'],
+      ['LICENSE-Wintun', 'LICENSE-Wintun'],
+    ]) {
+      const source = path.join(tempDir, asset)
+      if (fs.existsSync(source)) {
+        await fsp.copyFile(source, path.join(RESOURCES_DIR, target))
+      }
+    }
+    const notices = path.join(cwd, 'THIRD-PARTY-NOTICES.md')
+    if (fs.existsSync(notices)) {
+      await fsp.copyFile(
+        notices,
+        path.join(RESOURCES_DIR, 'THIRD-PARTY-NOTICES.md'),
+      )
+    }
+    log_success(`Xray ${version} prepared`)
+  } finally {
+    await fsp.rm(tempDir, { recursive: true, force: true })
+  }
+}
+
 const tasks = [
-  {
-    name: 'verge-mihomo-alpha',
-    func: () =>
-      getLatestAlphaVersion().then(() => resolveSidecar(mihomoAlpha())),
-    retry: 5,
-  },
-  {
-    name: 'verge-mihomo',
-    func: () => getLatestReleaseVersion().then(() => resolveSidecar(mihomo())),
-    retry: 5,
-  },
-  // After both sidecar tasks: it hashes what they downloaded.
-  { name: 'core_hashes', func: resolveCoreHashes, retry: 1, winOnly: true },
-  { name: 'plugin', func: resolvePlugin, retry: 5, winOnly: true },
-  { name: 'service', func: resolveServiceBundle, retry: 5 },
-  { name: 'mmdb', func: resolveMmdb, retry: 5 },
-  { name: 'asn_mmdb', func: resolveASNMmdb, retry: 5 },
+  { name: 'verge-xray', func: resolveXray, retry: 5 },
   { name: 'geosite', func: resolveGeosite, retry: 5 },
   { name: 'geoip', func: resolveGeoIP, retry: 5 },
   {
@@ -753,12 +873,6 @@ const tasks = [
     func: resolveEnableLoopback,
     retry: 5,
     winOnly: true,
-  },
-  {
-    name: 'service_chmod',
-    func: resolveServicePermission,
-    retry: 5,
-    unixOnly: platform === 'linux' || platform === 'darwin',
   },
   {
     name: 'set_dns_script',

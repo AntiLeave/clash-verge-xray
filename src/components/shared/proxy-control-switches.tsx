@@ -18,7 +18,6 @@ import { useSystemProxyState } from '@/hooks/use-system-proxy-state'
 import { useSystemState } from '@/hooks/use-system-state'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
-import { requestService } from '@/services/service-request'
 
 interface ProxySwitchProps {
   label?: string
@@ -137,7 +136,8 @@ const ProxyControlSwitches = ({
   const { uninstallServiceAndStartSidecar } = useServiceUninstaller()
   const { indicator: systemProxyIndicator, toggleSystemProxy } =
     useSystemProxyState()
-  const { runState, isTunModeAvailable, isLoading } = useSystemState()
+  const { runState, isTunModeAvailable, isLoading, isAdminMode } =
+    useSystemState()
   // Offer to uninstall only a service that is actually there and working.
   const isServiceInstallReady = runState.serviceUsable
 
@@ -157,10 +157,11 @@ const ProxyControlSwitches = ({
 
   const handleTunToggle = async (value: boolean) => {
     if (value && !isTunModeAvailable) {
-      requestService({
-        reason: 'tunNeedsService',
-        restore: { enable_tun_mode: value },
-      })
+      showNotice.warning(
+        isAdminMode
+          ? 'TUN mode is unavailable for the current core state.'
+          : 'TUN mode requires running Clash Verge Xray as administrator.',
+      )
       return false
     }
     mutateVerge((prev) => ({ ...prev, enable_tun_mode: value }))

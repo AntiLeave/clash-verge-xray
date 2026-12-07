@@ -7,7 +7,8 @@ use crate::core::{
 #[tauri::command]
 #[specta::specta]
 pub async fn get_runtime_state() -> Result<RunStateView, String> {
-    Ok(RUN_STATE.settled().await.to_view())
+    // The Xray fork never probes the upstream service; use the locally recorded state.
+    Ok(RUN_STATE.state().to_view())
 }
 
 #[tauri::command]

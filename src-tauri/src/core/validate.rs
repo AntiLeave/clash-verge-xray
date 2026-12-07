@@ -15,7 +15,7 @@ use tristr::alias::String;
 use crate::config::Config;
 use crate::core::handle;
 use crate::singleton;
-use crate::utils::{dirs, help};
+use crate::utils::dirs;
 use clash_verge_logging::{Type, logging};
 use clash_verge_profile_script::MainDeclaration;
 
@@ -331,75 +331,53 @@ impl CoreConfigValidator {
     }
 
     async fn validate_config_internal_outcome(config_path: &str) -> Result<ValidationOutcome> {
-        if handle::Handle::global().is_exiting() {
-            logging!(info, Type::Validate, "应用正在退出，跳过验证");
-            return Ok(ValidationOutcome::Skipped {
-                reason: ValidationSkipReason::Exiting,
-            });
+        let yaml = match fs::read_to_string(config_path).await {
+            Ok(yaml) => yaml,
+            Err(error) => {
+                return Ok(ValidationOutcome::invalid_from_message(format!(
+                    "Failed to read file: {error}"
+                )));
+            }
+        };
+        let config: serde_yaml_ng::Mapping = match serde_yaml_ng::from_str(&yaml) {
+            Ok(config) => config,
+            Err(error) => {
+                return Ok(ValidationOutcome::invalid_from_message(format!(
+                    "YAML syntax error: {error}"
+                )));
+            }
+        };
+        let providers = crate::core::xray::load_providers(&config).await;
+        let options = crate::core::xray::translation_options();
+        let translation = match clash_verge_xray_config::translate(&config, &options, &providers) {
+            Ok(translation) => translation,
+            Err(error) => return Ok(ValidationOutcome::invalid_from_message(error.to_string())),
+        };
+        for warning in &translation.warnings {
+            logging!(warn, Type::Validate, "Xray translation: {warning}");
         }
+        let json = serde_json::to_string_pretty(&translation.config)?;
+        let check_path = dirs::app_home_dir()?.join("check.json");
+        fs::write(&check_path, json).await?;
+        Self::validate_xray_config_internal_outcome(dirs::path_to_str(&check_path)?).await
+    }
 
-        logging!(info, Type::Validate, "开始验证配置文件: {}", config_path);
-
-        let clash_core = Config::verge().await.latest_arc().get_valid_clash_core();
-        logging!(info, Type::Validate, "使用内核: {}", clash_core);
-
-        let app_handle = handle::Handle::app_handle();
-        let app_dir = dirs::app_home_dir()?;
-        let app_dir_str = dirs::path_to_str(&app_dir)?;
-        logging!(info, Type::Validate, "验证目录: {}", app_dir_str);
-
-        let command = app_handle.shell().sidecar(clash_core.as_str()).map_err(|error| {
-            anyhow::anyhow!("failed to build validation command for core {clash_core:?}: {error:#}")
-        })?;
-        let command = command.args(["-t", "-d", app_dir_str, "-f", config_path]);
-        let output = command.output().await.map_err(|error| {
-            anyhow::anyhow!(
-                "failed to run validation core {clash_core:?} for config {config_path:?} in data directory {}: {error:#}",
-                app_dir.display()
-            )
-        })?;
-
-        let status = &output.status;
-        let stderr = &output.stderr;
-        let stdout = &output.stdout;
-
-        let error_keywords = ["FATA", "fatal", "Parse config error", "level=fatal"];
-        let has_error = !status.success() || contains_any_keyword(stderr, &error_keywords);
-
-        logging!(info, Type::Validate, "-------- 验证结果 --------");
-
-        if !stderr.is_empty() {
-            logging!(info, Type::Validate, "stderr输出:\n{:?}", stderr);
+    /// Translates a Clash YAML configuration and validates the resulting Xray config.
+    pub async fn validate_config_outcome_with(&self, yaml: &str) -> Result<ValidationOutcome> {
+        let config: serde_yaml_ng::Mapping =
+            serde_yaml_ng::from_str(yaml).map_err(|error| anyhow::anyhow!("YAML syntax error: {error}"))?;
+        let providers = crate::core::xray::load_providers(&config).await;
+        let options = crate::core::xray::translation_options();
+        let translation = clash_verge_xray_config::translate(&config, &options, &providers)?;
+        for warning in &translation.warnings {
+            logging!(warn, Type::Validate, "Xray translation: {warning}");
         }
-
-        if has_error {
-            logging!(info, Type::Validate, "发现错误，开始处理错误信息");
-            let error_msg: String = if !stdout.is_empty() {
-                str::from_utf8(stdout).unwrap_or_default().into()
-            } else if !stderr.is_empty() {
-                str::from_utf8(stderr).unwrap_or_default().into()
-            } else if let Some(code) = status.code() {
-                format!("验证进程异常退出，退出码: {code}").into()
-            } else {
-                "验证进程被终止，请检查是否有安全软件阻止了内核运行，或电脑 CPU/运行环境是否支持该内核程序。".into()
-            };
-
-            logging!(info, Type::Validate, "-------- 验证结束 --------");
-            let outcome = if status.code().is_none() {
-                ValidationOutcome::invalid(ValidationErrorKind::ProcessTerminated, error_msg)
-            } else {
-                ValidationOutcome::invalid_from_message(error_msg)
-            };
-            Ok(outcome)
-        } else {
-            logging!(info, Type::Validate, "验证成功");
-            logging!(info, Type::Validate, "-------- 验证结束 --------");
-            Ok(ValidationOutcome::Valid)
-        }
+        let json = serde_json::to_string_pretty(&translation.config)?;
+        self.validate_xray_config_outcome_with(&json).await
     }
 
     /// Skips the subprocess when these bytes were already accepted by the same core build.
-    pub async fn validate_config_outcome_with(&self, yaml: &str) -> Result<ValidationOutcome> {
+    pub async fn validate_xray_config_outcome_with(&self, json: &str) -> Result<ValidationOutcome> {
         if !self.try_start() {
             logging!(info, Type::Validate, "验证已在进行中，跳过新的验证请求");
             return Ok(ValidationOutcome::Busy);
@@ -409,21 +387,77 @@ impl CoreConfigValidator {
         });
         logging!(info, Type::Validate, "生成临时配置文件用于验证");
 
-        // The test run reads the app dir, which never sees updates made by a service core.
         crate::core::service::sync_runtime_geo_by_service().await;
-        let fingerprint = validation_fingerprint(yaml).await;
+        let fingerprint = validation_fingerprint(json).await;
         if *LAST_VALIDATED.lock() == Some(fingerprint) {
             logging!(info, Type::Validate, "配置与上次通过验证的字节一致，跳过内核检查");
             return Ok(ValidationOutcome::Valid);
         }
 
-        let check_path = dirs::app_home_dir()?.join(crate::constants::files::CHECK_CONFIG);
-        help::save_yaml_str(&check_path, yaml, None).await?;
-        let outcome = Self::validate_config_internal_outcome(dirs::path_to_str(&check_path)?).await?;
+        let check_path = dirs::app_home_dir()?.join("check.json");
+        fs::write(&check_path, json).await?;
+        let outcome = Self::validate_xray_config_internal_outcome(dirs::path_to_str(&check_path)?).await?;
         if outcome.is_valid() {
             *LAST_VALIDATED.lock() = Some(fingerprint);
             let _ = fs::remove_file(&check_path).await;
         }
+        Ok(outcome)
+    }
+
+    async fn validate_xray_config_internal_outcome(config_path: &str) -> Result<ValidationOutcome> {
+        if handle::Handle::global().is_exiting() {
+            logging!(info, Type::Core, "应用正在退出，跳过验证");
+            return Ok(ValidationOutcome::Skipped {
+                reason: ValidationSkipReason::Exiting,
+            });
+        }
+
+        let app_handle = handle::Handle::app_handle();
+        let app_dir = dirs::app_home_dir()?;
+        let asset_dir = crate::core::xray::xray_binary_path()
+            .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
+            .unwrap_or_else(|| app_dir.clone());
+        let command = app_handle
+            .shell()
+            .sidecar("verge-xray")
+            .map_err(|error| anyhow::anyhow!("failed to build Xray validation command: {error:#}"))?;
+        let command = command
+            .args(["run", "-test", "-c", config_path])
+            .env("XRAY_LOCATION_ASSET", dirs::path_to_str(&asset_dir)?)
+            .current_dir(dirs::path_to_str(&app_dir)?);
+        let output = command
+            .output()
+            .await
+            .map_err(|error| anyhow::anyhow!("failed to run Xray validation for config {config_path:?}: {error:#}"))?;
+
+        let status = &output.status;
+        let stderr = &output.stderr;
+        let stdout = &output.stdout;
+        logging!(info, Type::Validate, "-------- 验证结果 --------");
+        if !stderr.is_empty() {
+            logging!(info, Type::Validate, "stderr输出:\n{:?}", stderr);
+        }
+        if status.success() {
+            logging!(info, Type::Validate, "验证成功");
+            logging!(info, Type::Validate, "-------- 验证结束 --------");
+            return Ok(ValidationOutcome::Valid);
+        }
+
+        let error_msg: String = if !stdout.is_empty() {
+            str::from_utf8(stdout).unwrap_or_default().into()
+        } else if !stderr.is_empty() {
+            str::from_utf8(stderr).unwrap_or_default().into()
+        } else if let Some(code) = status.code() {
+            format!("验证进程异常退出，退出码: {code}").into()
+        } else {
+            "验证进程被终止，请检查是否有安全软件阻止了内核运行".into()
+        };
+        logging!(info, Type::Validate, "-------- 验证结束 --------");
+        let outcome = if status.code().is_none() {
+            ValidationOutcome::invalid(ValidationErrorKind::ProcessTerminated, error_msg)
+        } else {
+            ValidationOutcome::invalid_from_message(error_msg)
+        };
         Ok(outcome)
     }
 }

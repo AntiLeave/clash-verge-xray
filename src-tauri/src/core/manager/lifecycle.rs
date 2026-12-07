@@ -36,20 +36,9 @@ const fn proxy_stop_intent(is_macos: bool, running_mode: RunningMode, decision: 
     }
 }
 
-const fn startup_decision(status: &ServiceStatus, service_required: bool) -> StartupDecision {
-    match status {
-        ServiceStatus::Ready => StartupDecision::Service,
-        ServiceStatus::NotInstalled if !service_required => StartupDecision::Sidecar,
-        ServiceStatus::SidecarAllowed => StartupDecision::Sidecar,
-        ServiceStatus::Checking
-        | ServiceStatus::NotInstalled
-        | ServiceStatus::NeedsReinstall
-        | ServiceStatus::InstallRequired
-        | ServiceStatus::Unavailable(_) => StartupDecision::Wait,
-        ServiceStatus::UninstallRequired | ServiceStatus::ReinstallRequired | ServiceStatus::ForceReinstallRequired => {
-            StartupDecision::Wait
-        }
-    }
+const fn startup_decision(_status: &ServiceStatus, _service_required: bool) -> StartupDecision {
+    // The Xray fork supervises its own sidecar; the legacy Windows helper service is not used.
+    StartupDecision::Sidecar
 }
 
 const fn can_allow_sidecar_for_session(running_mode: &RunningMode, service_status: &ServiceStatus) -> bool {
@@ -824,16 +813,7 @@ impl CoreManager {
     }
 
     async fn prepare_startup(&self) -> StartupDecision {
-        #[cfg(target_os = "windows")]
-        self.wait_for_service_if_needed().await;
-
         let service_required = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
-        if service_required
-            && matches!(SERVICE_MANAGER.current().await, ServiceStatus::NotInstalled)
-            && SERVICE_MANAGER.require_install_for_session().is_err()
-        {
-            return StartupDecision::Wait;
-        }
         startup_decision(&SERVICE_MANAGER.current().await, service_required)
     }
 

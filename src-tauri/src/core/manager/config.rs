@@ -10,7 +10,7 @@ use crate::{
     },
     utils::{dirs, help},
 };
-use anyhow::{Result, anyhow};
+use anyhow::{Context as _, Result, anyhow};
 use clash_verge_draft::DraftTransaction;
 use clash_verge_logging::{Type, logging};
 use clash_verge_service_ipc::StageRuntimeOutcome;
@@ -160,6 +160,12 @@ impl CoreManager {
 
         let runtime_path = dirs::app_home_dir()?.join(RUNTIME_CONFIG);
         let clash_config = &Config::clash().await.latest_arc().0;
+        let providers = crate::core::xray::load_providers(clash_config).await;
+        let options = crate::core::xray::translation_options();
+        if let Ok(translation) = clash_verge_xray_config::translate(clash_config, &options, &providers) {
+            crate::core::xray::set_config(translation.config);
+            crate::core::xray::set_metadata(translation.metadata);
+        }
 
         Config::runtime().await.edit_draft(|d| {
             *d = IRuntime {
@@ -347,15 +353,18 @@ impl CoreManager {
 
     async fn validate_and_apply_draft(&self) -> Result<ValidationOutcome> {
         // One serialization feeds check and run files; the core never applies unvalidated bytes.
-        let yaml = Config::runtime_config_yaml().await?;
+        let json = Config::runtime_xray_config_json().await?;
         let outcome = CoreConfigValidator::global()
-            .validate_config_outcome_with(&yaml)
+            .validate_xray_config_outcome_with(&json)
             .await?;
         if !outcome.is_valid() {
             return Ok(outcome);
         }
 
-        let run_path = Config::write_runtime_file(&yaml).await?;
+        let run_path = Config::write_xray_runtime_file(
+            &serde_json::from_str(&json).context("failed to parse generated Xray config")?,
+        )
+        .await?;
         let previous = self.current_core_readiness_generation();
         let result = self.apply_config(run_path).await;
         self.retain_applied_runtime(&Config::runtime().await, previous, &result);

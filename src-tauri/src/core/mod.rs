@@ -19,6 +19,7 @@ pub mod tray;
 pub mod updater;
 pub mod validate;
 pub mod win_uwp;
+pub mod xray;
 
 pub use self::{manager::CoreManager, timer::Timer, updater::SilentUpdater};
 pub use notify::{handle, notification};

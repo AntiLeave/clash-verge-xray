@@ -29,7 +29,7 @@ use winreg::{
 };
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "Clash Verge Auto Launch";
+const RUN_VALUE: &str = "Clash Verge Xray Auto Launch";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TaskMode {
@@ -40,8 +40,8 @@ enum TaskMode {
 impl TaskMode {
     const fn name(self) -> &'static str {
         match self {
-            Self::User => "Clash Verge",
-            Self::Admin => "Clash Verge (Admin)",
+            Self::User => "Clash Verge Xray",
+            Self::Admin => "Clash Verge Xray (Admin)",
         }
     }
 
@@ -72,7 +72,7 @@ fn get_startup_dir() -> Result<PathBuf> {
 async fn cleanup_legacy_shortcuts() -> Result<()> {
     let startup_dir = get_startup_dir()?;
     let old_shortcut = startup_dir.join("Clash-Verge.lnk");
-    let new_shortcut = startup_dir.join("Clash Verge.lnk");
+    let new_shortcut = startup_dir.join("Clash Verge Xray.lnk");
 
     old_shortcut
         .remove_if_exists()
@@ -343,7 +343,7 @@ fn configure_auto_launch(enabled: bool, mode: TaskMode) -> Result<()> {
     let tasks = ScheduledTasks::connect()?;
     let admin_task = tasks.owner(TaskMode::Admin)?;
     if mode == TaskMode::User && admin_task == TaskOwner::CurrentUser {
-        bail!("run Clash Verge as administrator to manage its existing elevated auto-launch task");
+        bail!("run Clash Verge Xray as administrator to manage its existing elevated auto-launch task");
     }
     let user_task = tasks.owner(TaskMode::User)?;
     if enabled {
@@ -369,7 +369,7 @@ pub async fn set_auto_launch(enabled: bool, is_admin: bool) -> Result<()> {
                 .downcast_ref::<WindowsError>()
                 .is_some_and(|error| error.code() == E_ACCESSDENIED)
         {
-            error.context("run Clash Verge as administrator to manage its scheduled auto-launch tasks")
+            error.context("run Clash Verge Xray as administrator to manage its scheduled auto-launch tasks")
         } else {
             error
         }

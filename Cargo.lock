@@ -1122,6 +1122,7 @@ dependencies = [
  "clash-verge-signal",
  "clash-verge-subscription",
  "clash-verge-task",
+ "clash-verge-xray-config",
  "clash_verge_service_ipc",
  "dark-light",
  "deelevate",
@@ -1338,6 +1339,16 @@ dependencies = [
  "futures",
  "parking_lot 0.13.0",
  "tokio",
+]
+
+[[package]]
+name = "clash-verge-xray-config"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2258,6 +2269,12 @@ dependencies = [
  "selectors",
  "tendril",
 ]
+
+[[package]]
+name = "dotenvy"
+version = "0.15.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "downcast-rs"
@@ -7617,10 +7634,14 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-mihomo"
 version = "0.7.1"
-source = "git+https://github.com/clash-verge-rev/tauri-plugin-mihomo?rev=7e4fa8642cf6c394ed88b5a969420d8eab60087f#7e4fa8642cf6c394ed88b5a969420d8eab60087f"
 dependencies = [
+ "anyhow",
  "arc-swap",
+ "async-trait",
+ "chrono",
+ "clash-verge-xray-config",
  "clashmap",
+ "dotenvy",
  "futures-util",
  "http",
  "log",

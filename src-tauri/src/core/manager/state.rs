@@ -19,14 +19,13 @@ use log::Level;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::sync::Arc;
-use tauri_plugin_mihomo::MihomoExt as _;
 use tauri_plugin_shell::ShellExt as _;
 use tauri_plugin_shell::process::CommandChild;
 use tokio::task::{JoinError, JoinHandle};
 
 pub(super) fn explain_core_occupancy(error: anyhow::Error) -> anyhow::Error {
     let detail = error.to_string();
-    if detail.starts_with("process verge-mihomo") && detail.ends_with("; refusing a second core") {
+    if detail.starts_with("process verge-xray") && detail.ends_with("; refusing a second core") {
         error.context(clash_verge_i18n::t!("core.alreadyRunning").into_owned())
     } else {
         error
@@ -195,26 +194,24 @@ impl CoreManager {
     #[tracing::instrument(skip_all, level = "info", fields(pid = tracing::field::Empty))]
     pub(super) async fn start_core_by_sidecar(&self) -> Result<()> {
         self.wait_for_sidecar_exit().await?;
-        let execution = clash_verge_service_ipc::execution::reserve_sidecar()
-            .await
-            .inspect_err(service::record_residual_service)
-            .map_err(explain_core_occupancy)?;
         self.core_stopped();
+        if let Err(error) = crate::core::xray::ensure_managed_core().await {
+            logging!(
+                warn,
+                Type::Core,
+                "failed to stage the managed Xray core and data files: {error:#}"
+            );
+        }
 
-        let sidecar_ipc = dirs::sidecar_ipc_path()?;
-        handle::Handle::app_handle()
-            .mihomo()
-            .update_socket_path(dirs::path_to_str(&sidecar_ipc)?.to_owned())?;
         #[cfg(target_os = "windows")]
         let config_file = if crate::core::runstate::RUN_STATE.state().is_admin {
-            Config::generate_file().await?
+            Config::generate_xray_file().await?
         } else {
             // Reconciliation persists the preference later; the first spawn must already have TUN off.
-            let yaml = sidecar_config_without_tun(&Config::runtime_config_yaml().await?)?;
-            Config::write_runtime_file(&yaml).await?
+            Config::generate_xray_file_without_tun().await?
         };
         #[cfg(not(target_os = "windows"))]
-        let config_file = Config::generate_file().await?;
+        let config_file = Config::generate_xray_file().await?;
         let app_handle = handle::Handle::app_handle();
         let clash_core = Config::verge().await.latest_arc().get_valid_clash_core();
         let config_dir = dirs::app_home_dir()?;
@@ -223,27 +220,18 @@ impl CoreManager {
 
         #[cfg(unix)]
         let previous_mask = unsafe { tauri_plugin_clash_verge_sysinfo::libc::umask(0o077) };
+        let binary = crate::core::xray::xray_binary_path()
+            .ok_or_else(|| anyhow::anyhow!("failed to locate the Xray binary for core {clash_core:?}"))?;
+        let asset_dir = binary
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| config_dir.clone());
         let command = app_handle
             .shell()
-            .sidecar(clash_core.as_str())
-            .map_err(|error| anyhow::anyhow!("failed to build sidecar command for core {clash_core:?}: {error:#}"))?;
-        let command = command.args([
-            "-d",
-            dirs::path_to_str(&config_dir)?,
-            "-f",
-            dirs::path_to_str(&config_file)?,
-            if cfg!(windows) {
-                "-ext-ctl-pipe"
-            } else {
-                "-ext-ctl-unix"
-            },
-            dirs::path_to_str(&sidecar_ipc)?,
-        ]);
-        #[cfg(windows)]
-        let command = command.env(
-            "LISTEN_NAMEDPIPE_SDDL",
-            crate::core::owner_identity::current_user_pipe_sddl()?,
-        );
+            .command(binary.to_string_lossy().into_owned())
+            .args(["run", "-c", dirs::path_to_str(&config_file)?])
+            .env("XRAY_LOCATION_ASSET", dirs::path_to_str(&asset_dir)?)
+            .current_dir(dirs::path_to_str(&asset_dir)?);
         let (mut rx, child) = command.spawn().map_err(|error| {
             anyhow::anyhow!(
                 "failed to start sidecar core {clash_core:?} with config {} and data directory {}: {error:#}",
@@ -252,7 +240,9 @@ impl CoreManager {
             )
         })?;
         let (terminated, termination) = tokio::sync::oneshot::channel();
-        let exit = execution.release_after_exit(child.pid(), termination);
+        let exit = tokio::spawn(async move {
+            let _ = termination.await;
+        });
         self.sidecar.lock().exit = Some(share_exit(exit));
         #[cfg(target_os = "windows")]
         let job = {
@@ -294,6 +284,7 @@ impl CoreManager {
                     | tauri_plugin_shell::process::CommandEvent::Stderr(line) => {
                         let message = String::from_utf8_lossy_owned(line);
                         Logger::global().writer_sidecar_log(Level::Error, &message);
+                        crate::core::xray::push_log(&message);
                         CLASH_LOGGER.append_log(message);
                     }
                     tauri_plugin_shell::process::CommandEvent::Terminated(term) => {
@@ -319,10 +310,14 @@ impl CoreManager {
 
         let readiness = poll_sidecar_readiness(SIDECAR_READINESS_ATTEMPTS, SIDECAR_READINESS_INTERVAL, || async {
             tokio::time::timeout(SIDECAR_READINESS_PROBE_TIMEOUT, async {
-                handle::Handle::mihomo().get_version().await
+                if crate::core::xray::api_reachable().await {
+                    Ok(())
+                } else {
+                    anyhow::bail!("Xray API is not ready")
+                }
             })
             .await
-            .context("Mihomo readiness probe timed out")??;
+            .context("Xray readiness probe timed out")??;
             Ok(())
         })
         .await;
@@ -344,6 +339,9 @@ impl CoreManager {
             job,
         });
         self.core_started(RunningMode::Sidecar);
+        if let Err(error) = handle::Handle::mihomo().apply_default_selections().await {
+            logging!(warn, Type::Core, "failed to apply default Xray selections: {error:#}");
+        }
         self.restore_selected_nodes().await;
 
         Ok(())
@@ -382,12 +380,7 @@ impl CoreManager {
 
     pub(super) async fn start_core_by_service(&self) -> Result<()> {
         self.core_starting();
-        let service_ipc = dirs::ipc_path()?;
-        let config_file = Config::generate_file().await?;
-        handle::Handle::app_handle()
-            .mihomo()
-            .update_socket_path(dirs::path_to_str(&service_ipc)?.to_owned())?;
-
+        let config_file = Config::generate_xray_file().await?;
         self.start_core_by_service_with_config(&config_file).await
     }
 
@@ -559,8 +552,8 @@ mod readiness_tests {
     #[test]
     fn core_occupancy_explanation_preserves_the_original_error() {
         for detail in [
-            "process verge-mihomo remains after IPC failure; refusing a second core",
-            "process verge-mihomo-alpha.exe (PID 123) is still running; refusing a second core",
+            "process verge-xray remains after IPC failure; refusing a second core",
+            "process verge-xray.exe (PID 123) is still running; refusing a second core",
         ] {
             let error = super::explain_core_occupancy(anyhow::anyhow!(detail));
             assert_eq!(error.to_string(), clash_verge_i18n::t!("core.alreadyRunning"));

@@ -201,11 +201,8 @@ async fn classify_local_apply_failure(error: anyhow::Error) -> anyhow::Error {
     if SysproxyFailure::from_chain(&error).is_some() || !was_refused_locally(&error) {
         return error;
     }
-    let probed = timeout(SERVICE_PROBE_TIMEOUT, RUN_STATE.probe())
-        .await
-        .ok()
-        .and_then(|probe| probe.ok())
-        .map(|fresh| fresh.service_usable());
+    // Never contact the upstream service from this fork; its health is recorded locally.
+    let probed = Some(RUN_STATE.state().service_usable());
     error.context(refusal_classification(probed))
 }
 

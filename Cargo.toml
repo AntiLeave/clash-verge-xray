@@ -16,6 +16,8 @@ members = [
   "crates/clash-verge-proxy-view",
   "crates/clash-verge-profile",
   "crates/clash-verge-backup-archive",
+  "crates/clash-verge-xray-config",
+  "crates/tauri-plugin-mihomo",
 ]
 resolver = "2"
 
@@ -74,6 +76,8 @@ clash-verge-runtime-bundle = { path = "crates/clash-verge-runtime-bundle" }
 clash-verge-proxy-view = { path = "crates/clash-verge-proxy-view" }
 clash-verge-profile = { path = "crates/clash-verge-profile" }
 clash-verge-backup-archive = { path = "crates/clash-verge-backup-archive" }
+clash-verge-xray-config = { path = "crates/clash-verge-xray-config" }
+tauri-plugin-mihomo = { path = "crates/tauri-plugin-mihomo" }
 clash_verge_service_ipc = { git = "https://github.com/clash-verge-rev/clash-verge-service-ipc.git", branch = "main", version = "2.8.2", default-features = false }
 tracing-estuary = { git = "https://github.com/Tunglies/tracing-estuary.git", branch = "main" }
 tauri-plugin-clash-verge-sysinfo = { path = "crates/tauri-plugin-clash-verge-sysinfo" }

@@ -1791,7 +1791,9 @@ impl ServiceManager {
     }
 
     pub async fn current(&self) -> ServiceStatus {
-        ServiceStatus::from_run_state(&RUN_STATE.settled().await)
+        // Clash Verge Xray supervises its own sidecar. The legacy Windows helper service belongs
+        // to the upstream app and must never be probed or modified from this fork.
+        ServiceStatus::NotInstalled
     }
 
     pub fn allow_sidecar_for_session(&self) -> Result<()> {
@@ -1807,7 +1809,7 @@ impl ServiceManager {
     }
 
     pub async fn detect_startup_status(&self) {
-        RUN_STATE.observe_current_health().await;
+        RUN_STATE.observe(ServiceHealth::NotInstalled);
     }
 
     fn set_status(&self, status: ServiceStatus) {

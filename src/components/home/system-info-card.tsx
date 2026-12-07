@@ -12,7 +12,6 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
-import { useServiceInstaller } from '@/hooks/use-service-installer'
 import { useSystemState } from '@/hooks/use-system-state'
 import {
   useUpdate,
@@ -43,9 +42,7 @@ export const SystemInfoCard = () => {
   const { t } = useTranslation()
   const { verge, patchVerge } = useVerge()
   const navigate = useNavigate()
-  const { runningMode, isAdminMode, isSidecarMode, mutateSystemState } =
-    useSystemState()
-  const { installServiceAndRestartCore } = useServiceInstaller()
+  const { runningMode, isAdminMode, isSidecarMode } = useSystemState()
 
   const { checkUpdate: triggerCheckUpdate, lastCheckUpdate } = useUpdate(true)
 
@@ -83,12 +80,13 @@ export const SystemInfoCard = () => {
     }
   }, [verge, patchVerge])
 
-  const handleRunningModeClick = useCallback(async () => {
+  const handleRunningModeClick = useCallback(() => {
     if (isSidecarMode) {
-      await installServiceAndRestartCore()
-      await mutateSystemState()
+      showNotice.info(
+        'Clash Verge Xray runs its own Xray sidecar. Service mode is not used.',
+      )
     }
-  }, [isSidecarMode, installServiceAndRestartCore, mutateSystemState])
+  }, [isSidecarMode])
 
   const onCheckUpdate = useLockFn(async () => {
     try {

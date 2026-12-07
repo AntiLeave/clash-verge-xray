@@ -105,6 +105,13 @@ impl Config {
     }
 
     pub async fn init_runtime_config() -> Result<()> {
+        if let Err(error) = crate::core::xray::ensure_managed_core().await {
+            logging!(
+                warn,
+                Type::Setup,
+                "failed to stage the managed Xray core and data files: {error:#}"
+            );
+        }
         let fallback_applied = match Self::resolve_startup_mixed_port().await {
             Ok(applied) => applied,
             Err(error) => {
@@ -212,6 +219,29 @@ impl Config {
         Self::write_runtime_file(&yaml).await
     }
 
+    pub async fn generate_xray_file() -> Result<PathBuf> {
+        let config =
+            crate::core::xray::config().ok_or_else(|| anyhow!("runtime Xray configuration is not available"))?;
+        Self::write_xray_runtime_file(&config).await
+    }
+
+    pub async fn generate_xray_file_without_tun() -> Result<PathBuf> {
+        let mut config =
+            crate::core::xray::config().ok_or_else(|| anyhow!("runtime Xray configuration is not available"))?;
+        crate::core::xray::disable_tun(&mut config);
+        Self::write_xray_runtime_file(&config).await
+    }
+
+    pub(crate) async fn runtime_xray_config_json() -> Result<std::sync::Arc<std::string::String>> {
+        let config =
+            crate::core::xray::config().ok_or_else(|| anyhow!("runtime Xray configuration is not available"))?;
+        Ok(std::sync::Arc::new(serde_json::to_string_pretty(&config)?))
+    }
+
+    pub(crate) async fn write_xray_runtime_file(config: &serde_json::Value) -> Result<PathBuf> {
+        crate::core::xray::write_config_file(config).await
+    }
+
     pub(crate) async fn runtime_config_yaml() -> Result<std::sync::Arc<std::string::String>> {
         let runtime = Self::runtime().await;
         AsyncHandler::spawn_blocking(move || {
@@ -258,6 +288,15 @@ impl Config {
         if let Some(port) = MixedPort::session_fallback() {
             config.insert(MIXED_PORT_KEY.into(), port.into());
         }
+
+        let provider_store = crate::core::xray::load_providers(&config).await;
+        let options = crate::core::xray::translation_options();
+        let translation = clash_verge_xray_config::translate(&config, &options, &provider_store)?;
+        for warning in &translation.warnings {
+            logging!(warn, Type::Config, "Xray translation: {warning}");
+        }
+        crate::core::xray::set_config(translation.config);
+        crate::core::xray::set_metadata(translation.metadata);
 
         Self::runtime().await.edit_draft(|d| {
             *d = IRuntime {
