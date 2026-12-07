@@ -22,7 +22,7 @@ on:
       - .github/workflows/shared/pr-review-context.md
       - .github/workflows/docs-consistency.yml
   push:
-    branches: [dev]
+    branches: [xray]
     paths:
       - CONTRIBUTING.md
       - AGENTS.md

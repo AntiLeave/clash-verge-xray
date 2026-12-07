@@ -76,6 +76,12 @@ The generated installer is placed under `release/` when the release directory
 is used as the output location, for example:
 `release/Clash Verge Xray_0.1.0_x64-setup.exe`.
 
+## Release
+
+Push a `v*.*.*` tag from `xray` to build and publish a GitHub release. The tag
+version must match `package.json`, `src-tauri/tauri.conf.json`,
+`src-tauri/Cargo.toml`, and `Cargo.lock`.
+
 ## Acknowledgement
 
 - [clash-verge-rev/clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev):
