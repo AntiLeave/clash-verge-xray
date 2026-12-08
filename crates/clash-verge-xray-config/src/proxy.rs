@@ -16,7 +16,11 @@ pub(crate) struct Outbound {
     pub dialer_proxy: Option<String>,
 }
 
-pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> Option<Outbound> {
+pub(crate) fn build_outbound(
+    entry: &ProxyEntry,
+    ech_dns_server: Option<&str>,
+    warnings: &mut Vec<String>,
+) -> Option<Outbound> {
     let proxy = &entry.config;
     let kind = get_str(proxy, "type")?.to_ascii_lowercase();
     let tag = format!("proxy:{}", entry.name);
@@ -32,7 +36,7 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
         return None;
     }
 
-    let mut stream = stream_settings(proxy, &kind, warnings)?;
+    let mut stream = stream_settings(proxy, &kind, ech_dns_server, warnings)?;
     let dialer_proxy = get_string(proxy, "dialer-proxy").filter(|dialer| !dialer.is_empty());
     let (protocol, settings) = match kind.as_str() {
         "vless" => {
@@ -279,7 +283,12 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
 }
 
 #[allow(clippy::cognitive_complexity)]
-fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> Option<JsonValue> {
+fn stream_settings(
+    proxy: &Mapping,
+    kind: &str,
+    ech_dns_server: Option<&str>,
+    warnings: &mut Vec<String>,
+) -> Option<JsonValue> {
     let mut stream = Map::new();
     let network = get_str(proxy, "network").unwrap_or("tcp").to_ascii_lowercase();
     match network.as_str() {
@@ -399,7 +408,7 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
         if !alpn.is_empty() {
             settings.insert("alpn".to_owned(), json!(alpn));
         }
-        append_tls_client_settings(&mut settings, proxy, warnings);
+        append_tls_client_settings(&mut settings, proxy, ech_dns_server, warnings);
         if !settings.is_empty() {
             stream.insert("tlsSettings".to_owned(), JsonValue::Object(settings));
         }
@@ -419,7 +428,12 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
     Some(JsonValue::Object(stream))
 }
 
-fn append_tls_client_settings(settings: &mut Map<String, JsonValue>, proxy: &Mapping, warnings: &mut Vec<String>) {
+fn append_tls_client_settings(
+    settings: &mut Map<String, JsonValue>,
+    proxy: &Mapping,
+    ech_dns_server: Option<&str>,
+    warnings: &mut Vec<String>,
+) {
     if let Some(fingerprint) = get_str(proxy, "client-fingerprint").filter(|fingerprint| !fingerprint.is_empty()) {
         settings.insert("fingerprint".to_owned(), JsonValue::String(fingerprint.to_owned()));
     }
@@ -436,10 +450,17 @@ fn append_tls_client_settings(settings: &mut Map<String, JsonValue>, proxy: &Map
         if let Some(config) = get_str(ech, "config").filter(|config| !config.is_empty()) {
             settings.insert("echConfigList".to_owned(), JsonValue::String(config.to_owned()));
         } else {
-            warnings.push(format!(
-                "proxy {:?} uses dynamic ECH discovery, which the Xray translator does not support; set ech-opts.config or disable ECH",
-                get_str(proxy, "name").unwrap_or_default()
-            ));
+            let query = get_str(ech, "query-server-name")
+                .filter(|query| !query.is_empty())
+                .or_else(|| get_str(proxy, "servername").or_else(|| get_str(proxy, "sni")));
+            if let (Some(query), Some(dns)) = (query, ech_dns_server) {
+                settings.insert("echConfigList".to_owned(), JsonValue::String(format!("{query}+{dns}")));
+            } else {
+                warnings.push(format!(
+                    "proxy {:?} uses dynamic ECH discovery without a query name or DNS server; ignored",
+                    get_str(proxy, "name").unwrap_or_default()
+                ));
+            }
         }
     }
     let certificate = get_str(proxy, "certificate").filter(|certificate| !certificate.is_empty());

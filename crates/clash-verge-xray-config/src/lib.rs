@@ -57,11 +57,12 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
         .unwrap_or(false);
 
     let entries = provider::proxy_entries(config, store);
+    let ech_dns_server = dns::ech_dns_server(config);
     let mut nodes = BTreeMap::new();
     let mut outbounds = Vec::new();
 
     for entry in &entries {
-        if let Some(outbound) = proxy::build_outbound(entry, &mut warnings) {
+        if let Some(outbound) = proxy::build_outbound(entry, ech_dns_server.as_deref(), &mut warnings) {
             nodes.insert(entry.name.clone(), outbound.meta.clone());
             outbounds.push(outbound);
         }
@@ -494,6 +495,57 @@ proxies:
                 .pointer("/streamSettings/tlsSettings/echConfigList")
                 .and_then(JsonValue::as_str),
             Some("AQIDBA==")
+        );
+    }
+
+    #[test]
+    fn dynamic_ech_uses_the_configured_nameserver() {
+        let translation = translate_yaml(
+            r"
+dns:
+  nameserver:
+    - https://doh.pub/dns-query
+proxies:
+  - name: node
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    tls: true
+    ech-opts:
+      enable: true
+      query-server-name: cloudflarestaging.com
+",
+        );
+        assert_eq!(
+            outbound(&translation, "proxy:node")
+                .pointer("/streamSettings/tlsSettings/echConfigList")
+                .and_then(JsonValue::as_str),
+            Some("cloudflarestaging.com+https://doh.pub/dns-query")
+        );
+    }
+
+    #[test]
+    fn dynamic_ech_uses_the_default_nameserver_when_dns_is_absent() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: node
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    tls: true
+    ech-opts:
+      enable: true
+      query-server-name: cloudflarestaging.com
+",
+        );
+        assert_eq!(
+            outbound(&translation, "proxy:node")
+                .pointer("/streamSettings/tlsSettings/echConfigList")
+                .and_then(JsonValue::as_str),
+            Some("cloudflarestaging.com+https://1.1.1.1/dns-query")
         );
     }
 

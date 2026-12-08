@@ -15,6 +15,37 @@ pub(crate) struct DnsPlan {
     pub dns_outbound: bool,
 }
 
+pub(crate) fn ech_dns_server(config: &Mapping) -> Option<String> {
+    let dns = get_mapping(config, "dns");
+    let mut candidates = Vec::new();
+    if let Some(dns) = dns {
+        for key in ["nameserver", "default-nameserver"] {
+            if let Some(value) = get(dns, key) {
+                candidates.extend(normalize_servers(value));
+            }
+        }
+    }
+    candidates.extend(default_nameservers());
+    candidates.into_iter().find_map(|server| ech_server(&server))
+}
+
+fn ech_server(server: &str) -> Option<String> {
+    let server = server.trim();
+    if server.is_empty() || matches!(server, "system" | "local" | "dhcp") {
+        return None;
+    }
+    if let Some((scheme, _)) = server.split_once("://") {
+        return matches!(scheme, "https" | "h2c" | "udp").then(|| server.to_owned());
+    }
+    if let Ok(address) = server.parse::<IpAddr>() {
+        return Some(match address {
+            IpAddr::V6(address) => format!("udp://[{address}]"),
+            IpAddr::V4(address) => format!("udp://{address}"),
+        });
+    }
+    Some(format!("udp://{server}"))
+}
+
 pub(crate) fn build_dns(
     config: &Mapping,
     ipv6: bool,

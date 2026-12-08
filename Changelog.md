@@ -33,7 +33,7 @@
 - 修复 DNS 的 IPv6 开关未生效，以及 `nameserver-policy` 的 `rule-set:` 规则集未展开
 - 修复 `dialer-proxy` 指向策略组时连接失败，切换组内节点后自动生效
 - 修复 XHTTP 的 `uplink-http-method`、padding、session/seq 等参数未生效，部分节点测速返回 400
-- 修复 TLS 客户端证书、证书指纹和静态 ECH 配置未映射到 Xray
+- 修复 TLS 客户端证书、证书指纹和 ECH 配置未映射到 Xray，动态 ECH 自动使用当前 DNS
 - 修复 `IN-PORT`、`IN-TYPE`、`IN-NAME` 规则匹配错误
 - 修复 WireGuard 节点的 `reserved`、`pre-shared-key`、`allowed-ips` 和 DNS 配置未生效
 
