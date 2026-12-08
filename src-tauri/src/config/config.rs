@@ -264,7 +264,7 @@ impl Config {
         Self::write_xray_runtime_file(&config).await
     }
 
-    pub(crate) async fn runtime_xray_config_json() -> Result<std::sync::Arc<std::string::String>> {
+    pub(crate) fn runtime_xray_config_json() -> Result<std::sync::Arc<std::string::String>> {
         let config =
             crate::core::xray::config().ok_or_else(|| anyhow!("runtime Xray configuration is not available"))?;
         Ok(std::sync::Arc::new(serde_json::to_string_pretty(&config)?))

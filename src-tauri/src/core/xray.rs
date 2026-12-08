@@ -78,8 +78,8 @@ pub fn push_log(line: &str) {
     }
 }
 
-pub fn log_receiver() -> Option<broadcast::Receiver<String>> {
-    Some(LOGS.subscribe())
+pub fn log_receiver() -> broadcast::Receiver<String> {
+    LOGS.subscribe()
 }
 
 /// Copies the bundled Xray binary and its Windows data files into the writable app data
@@ -467,7 +467,7 @@ impl Controller for XrayController {
     }
 
     fn log_receiver(&self) -> Option<broadcast::Receiver<String>> {
-        log_receiver()
+        Some(log_receiver())
     }
 
     async fn restart_core(&self) -> Result<()> {

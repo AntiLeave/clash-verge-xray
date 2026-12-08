@@ -469,21 +469,4 @@ fn has_ext<P: AsRef<std::path::Path>>(path: P, ext: &str) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case(ext))
 }
 
-fn contains_any_keyword<'a>(buf: &'a [u8], keywords: &'a [&str]) -> bool {
-    for &kw in keywords {
-        let needle = kw.as_bytes();
-        if needle.is_empty() {
-            continue;
-        }
-        let mut i = 0;
-        while i + needle.len() <= buf.len() {
-            if &buf[i..i + needle.len()] == needle {
-                return true;
-            }
-            i += 1;
-        }
-    }
-    false
-}
-
 singleton!(CoreConfigValidator, CORECONFIGVALIDATOR);

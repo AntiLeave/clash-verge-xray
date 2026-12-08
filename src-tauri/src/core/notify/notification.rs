@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use super::NoticeStatus;
 use clash_verge_logging::{Type, logging};
 use parking_lot::Mutex;

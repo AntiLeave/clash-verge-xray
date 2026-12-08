@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Run State separates observed Service health from session intent.
 //! Core lifecycle remains in `CoreManager`.
 

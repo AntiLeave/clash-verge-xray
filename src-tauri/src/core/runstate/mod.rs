@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 //! The single answer to how the Core runs and what backs it.
 //!
 //! Core lifecycle stays in `CoreManager`; this module owns its state, service health, pending

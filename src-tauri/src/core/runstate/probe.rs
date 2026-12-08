@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Turning raw Service probes into [`ServiceHealth`].
 //!
 //! Everything here is a pure function of its arguments: the probing itself is an effect

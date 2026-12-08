@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use crate::utils::dirs;
 use anyhow::{Context as _, Result};
 use clash_verge_service_ipc::{OwnerCredentials, OwnerIdentity};

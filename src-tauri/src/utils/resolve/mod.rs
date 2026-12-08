@@ -54,7 +54,7 @@ async fn resolve_setup() {
     #[cfg(target_os = "macos")]
     resolve_dock_show().await;
     init_startup_script().await;
-    init_service_manager().await;
+    init_service_manager();
     let config_initialized = init_verge_config_before_window().await;
     init_window().await;
     feat::reconcile_startup_tun_availability().await;
@@ -189,8 +189,8 @@ async fn init_verge_config_before_window() -> bool {
     success
 }
 
-async fn init_service_manager() {
-    SERVICE_MANAGER.detect_startup_status().await;
+fn init_service_manager() {
+    SERVICE_MANAGER.detect_startup_status();
 }
 
 async fn init_core_manager() -> bool {

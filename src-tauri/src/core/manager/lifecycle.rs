@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use super::{CoreManager, RunningMode};
 use crate::config::{Config, IVerge};
 use crate::core::handle::Handle;
@@ -373,7 +374,7 @@ impl CoreManager {
         let _life = self.lifecycle_lock.lock().await;
         // Record failures before releasing the lifecycle lock, including preparation and rollback errors.
         let result = async {
-            let status = SERVICE_MANAGER.current().await;
+            let status = SERVICE_MANAGER.current();
             tracing::Span::current().record("status", tracing::field::debug(&status));
             let mode = self.get_running_mode();
             if !can_allow_sidecar_for_session(&mode, &status) {
@@ -814,7 +815,7 @@ impl CoreManager {
 
     async fn prepare_startup(&self) -> StartupDecision {
         let service_required = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
-        startup_decision(&SERVICE_MANAGER.current().await, service_required)
+        startup_decision(&SERVICE_MANAGER.current(), service_required)
     }
 
     #[cfg(target_os = "windows")]
@@ -822,7 +823,7 @@ impl CoreManager {
         use crate::{config::Config, constants::timing};
 
         let tun_enabled = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
-        let service_ready = matches!(SERVICE_MANAGER.current().await, ServiceStatus::Ready);
+        let service_ready = matches!(SERVICE_MANAGER.current(), ServiceStatus::Ready);
         let is_admin = is_current_app_handle_admin(Handle::app_handle());
 
         if !should_wait_for_service(tun_enabled, service_ready, is_admin) {

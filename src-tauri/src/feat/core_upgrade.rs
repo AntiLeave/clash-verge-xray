@@ -200,7 +200,7 @@ fn extract_package(package: &[u8], target_dir: &Path) -> Result<()> {
     let mut found_binary = false;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
-        let name = entry.name()?.to_owned();
+        let name = entry.name()?.into_owned();
         let Some(file_name) = name.rsplit('/').next() else {
             continue;
         };

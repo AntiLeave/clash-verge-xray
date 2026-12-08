@@ -353,7 +353,7 @@ impl CoreManager {
 
     async fn validate_and_apply_draft(&self) -> Result<ValidationOutcome> {
         // One serialization feeds check and run files; the core never applies unvalidated bytes.
-        let json = Config::runtime_xray_config_json().await?;
+        let json = Config::runtime_xray_config_json()?;
         let outcome = CoreConfigValidator::global()
             .validate_xray_config_outcome_with(&json)
             .await?;

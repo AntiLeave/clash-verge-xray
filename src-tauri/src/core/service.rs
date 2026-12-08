@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use crate::core::notify::NoticeStatus;
 use crate::utils::dirs;
 use crate::{
@@ -793,7 +795,7 @@ pub(super) async fn start_with_existing_service(config_file: &Path) -> Result<()
 pub(super) async fn run_core_by_service(config_file: &Path) -> Result<()> {
     SERVICE_MANAGER.refresh().await?;
 
-    let status = SERVICE_MANAGER.current().await;
+    let status = SERVICE_MANAGER.current();
     if !matches!(status, ServiceStatus::Ready) {
         bail!("service is not ready after refresh: {status:?}");
     }
@@ -1794,7 +1796,7 @@ impl ServiceManager {
         RUN_STATE.probe().await.map(|_| ())
     }
 
-    pub async fn current(&self) -> ServiceStatus {
+    pub const fn current(&self) -> ServiceStatus {
         // Clash Verge Xray supervises its own sidecar. The legacy Windows helper service belongs
         // to the upstream app and must never be probed or modified from this fork.
         ServiceStatus::NotInstalled
@@ -1812,7 +1814,7 @@ impl ServiceManager {
         RUN_STATE.withdraw_sidecar_allowance()
     }
 
-    pub async fn detect_startup_status(&self) {
+    pub fn detect_startup_status(&self) {
         RUN_STATE.observe(ServiceHealth::NotInstalled);
     }
 

@@ -194,7 +194,7 @@ pub fn is_missing_network_service_failure(error: &anyhow::Error) -> bool {
 }
 
 /// Distinguish a misplaced sidecar from a missing privileged service.
-async fn classify_local_apply_failure(error: anyhow::Error) -> anyhow::Error {
+fn classify_local_apply_failure(error: anyhow::Error) -> anyhow::Error {
     if SysproxyFailure::from_chain(&error).is_some() || !was_refused_locally(&error) {
         return error;
     }
@@ -202,8 +202,6 @@ async fn classify_local_apply_failure(error: anyhow::Error) -> anyhow::Error {
     let probed = Some(RUN_STATE.state().service_usable());
     error.context(refusal_classification(probed))
 }
-
-const SERVICE_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Classify a refusal from a fresh service probe only.
 const fn refusal_classification(service_usable: Option<bool>) -> SysproxyFailure {
@@ -506,7 +504,7 @@ pub async fn apply() -> Result<()> {
     let result = match route {
         ProxyBackendRoute::Local => match Sysopt::global().update_sysproxy().await {
             Ok(()) => Ok(()),
-            Err(error) => Err(classify_local_apply_failure(error).await),
+            Err(error) => Err(classify_local_apply_failure(error)),
         },
         ProxyBackendRoute::Service => {
             let proxy = current_service_proxy_config(&verge).await?;

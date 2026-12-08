@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use super::{CmdResult, proxy_aware_coded_error};
 use crate::{
     constants::timing,

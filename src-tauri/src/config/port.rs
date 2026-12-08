@@ -192,7 +192,7 @@ fn report_fallback_error(message: String) {
 // Only a service-managed core can still be running during startup. Every exit here decides
 // whether the app may renumber a port the user chose, so each one logs why.
 async fn owned_service_core_uses_port(port: u16) -> bool {
-    let service_status = SERVICE_MANAGER.current().await;
+    let service_status = SERVICE_MANAGER.current();
     if !matches!(service_status, ServiceStatus::Ready) {
         logging!(
             info,

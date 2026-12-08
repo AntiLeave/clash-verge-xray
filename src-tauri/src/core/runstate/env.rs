@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Adapters between Run State and the real or scripted machine it observes.
 
 use anyhow::{Context as _, Result};
