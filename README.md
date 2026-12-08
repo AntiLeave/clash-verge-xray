@@ -78,10 +78,6 @@ Build a Windows installer:
 pnpm build
 ```
 
-The generated installer is placed under `release/` when the release directory
-is used as the output location, for example:
-`release/Clash Verge Xray_0.1.0_x64-setup.exe`.
-
 ## Release
 
 Push a `v*.*.*` tag from `xray` to build and publish a GitHub release. The tag
