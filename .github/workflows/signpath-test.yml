@@ -10,6 +10,7 @@ permissions:
 env:
   CARGO_INCREMENTAL: 0
   HUSKY: 0
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   sign-windows:

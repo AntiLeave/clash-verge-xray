@@ -733,9 +733,13 @@ async function getLatestXrayVersion() {
     const cached = await getCachedVersion('XRAY_VERSION')
     if (cached) return cached
   }
-  const options = {
-    headers: { 'User-Agent': 'clash-verge-xray-prebuild' },
+  const headers = {
+    'User-Agent': 'clash-verge-xray-prebuild',
+    Accept: 'application/vnd.github+json',
   }
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+  if (token) headers.Authorization = `Bearer ${token}`
+  const options = { headers }
   const httpProxy =
     process.env.HTTP_PROXY ||
     process.env.http_proxy ||
