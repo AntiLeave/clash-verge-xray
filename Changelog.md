@@ -21,6 +21,30 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
+## v0.1.2
+
+<details>
+<summary><strong> 🐞 修复问题 </strong></summary>
+
+- 修复升级 Xray 内核后订阅节点可能全部失效，兼容 VLESS、VMess、Trojan、Shadowsocks、SOCKS 和 HTTP 节点
+- 修复订阅包含 H2、HTTP 或 QUIC 传输节点时整个配置无法启动；不支持的节点现会被跳过
+- 修复端口转发隧道不生效，支持带端口的地址、TCP/UDP 网络和 IPv6 目标
+- 修复代理组的 `include-all-providers`、`filter`、`exclude-filter` 未生效及空组无法使用
+- 修复 DNS 的 IPv6 开关未生效，以及 `nameserver-policy` 的 `rule-set:` 规则集未展开
+- 修复 `IN-PORT`、`IN-TYPE`、`IN-NAME` 规则匹配错误
+- 修复 WireGuard 节点的 `reserved`、`pre-shared-key`、`allowed-ips` 和 DNS 配置未生效
+
+</details>
+
+<details>
+<summary><strong> ✅ 新增功能 </strong></summary>
+
+- 新增 TUN 网关与路由地址设置，支持自定义 IPv4/IPv6 网关和路由网段
+- 新增 HTTPUpgrade、XHTTP 和 mKCP 传输支持
+- 新增 Xray 配置翻译警告弹窗，提示被跳过的节点、规则和 DNS 字段
+
+</details>
+
 ## v0.1.0
 
 <details>
