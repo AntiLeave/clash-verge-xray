@@ -373,19 +373,24 @@ fn http_inbound(tag: &str, listen: &str, port: u16, users: &[(String, String)], 
     })
 }
 
+fn push_bootstrap_server(servers: &mut Vec<String>, value: &str) {
+    let Some(ip) = value.split(['#', ':']).next().filter(|ip| !ip.is_empty()) else {
+        return;
+    };
+    if ip.parse::<std::net::IpAddr>().is_ok() && !servers.iter().any(|server| server == ip) {
+        servers.push(ip.to_owned());
+    }
+}
+
 fn dns_bootstrap_servers(dns: Option<&Mapping>) -> Vec<String> {
     let mut servers = Vec::new();
     if let Some(dns) = dns {
         for key in ["default-nameserver", "nameserver"] {
-            if let Some(values) = get(dns, key) {
-                for value in string_list(Some(values)) {
-                    if let Some(ip) = value.split(['#', ':']).next().filter(|ip| !ip.is_empty())
-                        && ip.parse::<std::net::IpAddr>().is_ok()
-                        && !servers.iter().any(|server| server == ip)
-                    {
-                        servers.push(ip.to_owned());
-                    }
-                }
+            let Some(values) = get(dns, key) else {
+                continue;
+            };
+            for value in string_list(Some(values)) {
+                push_bootstrap_server(&mut servers, &value);
             }
         }
     }

@@ -3,90 +3,17 @@ use std::{
     task::{Context, Poll},
 };
 
-use futures_util::{
-    SinkExt, Stream, StreamExt,
-    stream::{SplitSink, SplitStream},
-};
+use futures_util::{SinkExt, stream::SplitSink};
 use pin_project::pin_project;
 #[cfg(unix)]
 use tokio::net::UnixStream;
 #[cfg(windows)]
-use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
+use tokio::net::windows::named_pipe::NamedPipeClient;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpStream,
 };
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
-#[cfg(windows)]
-use windows_sys::Win32::Foundation::ERROR_PIPE_BUSY;
-
-use crate::{Error, Result};
-
-pub enum WsStream {
-    Tcp(WebSocketStream<MaybeTlsStream<TcpStream>>),
-    Socket(WebSocketStream<SocketStreamKind>),
-}
-
-impl From<WebSocketStream<MaybeTlsStream<TcpStream>>> for WsStream {
-    fn from(value: WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
-        WsStream::Tcp(value)
-    }
-}
-
-impl From<WebSocketStream<SocketStreamKind>> for WsStream {
-    fn from(value: WebSocketStream<SocketStreamKind>) -> Self {
-        WsStream::Socket(value)
-    }
-}
-
-impl WsStream {
-    pub fn split(self) -> (WsWriteKind, WsReadKind) {
-        match self {
-            Self::Tcp(stream) => {
-                let (write, read) = stream.split();
-                (WsWriteKind::Tcp(write), WsReadKind::Tcp(read))
-            }
-            Self::Socket(stream) => {
-                let (write, read) = stream.split();
-                (WsWriteKind::Socket(write), WsReadKind::Socket(read))
-            }
-        }
-    }
-}
-
-pub enum WsReadKind {
-    Tcp(SplitStream<WebSocketStream<MaybeTlsStream<TcpStream>>>),
-    Socket(SplitStream<WebSocketStream<SocketStreamKind>>),
-}
-
-impl Stream for WsReadKind {
-    type Item = std::result::Result<Message, tokio_tungstenite::tungstenite::Error>;
-
-    fn poll_next(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        match self.get_mut() {
-            Self::Tcp(read) => read.poll_next_unpin(cx),
-            Self::Socket(read) => read.poll_next_unpin(cx),
-        }
-    }
-}
-
-pub enum WsWriteKind {
-    Tcp(SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, Message>),
-    Socket(SplitSink<WebSocketStream<SocketStreamKind>, Message>),
-}
-
-impl WsWriteKind {
-    pub async fn send(&mut self, message: Message) -> crate::Result<()> {
-        match self {
-            Self::Tcp(write) => write.send(message).await?,
-            Self::Socket(write) => write.send(message).await?,
-        }
-        Ok(())
-    }
-}
 
 #[pin_project(project = WrapStreamProj)]
 pub enum SocketStreamKind {
@@ -140,33 +67,17 @@ impl AsyncWrite for SocketStreamKind {
     }
 }
 
-pub async fn connect_to_socket(socket_path: &str) -> Result<SocketStreamKind> {
-    #[cfg(unix)]
-    {
-        if !std::path::Path::new(socket_path).exists() {
-            return Err(Error::Io(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("socket path: {socket_path} not found"),
-            )));
-        }
-        Ok(SocketStreamKind::Unix(UnixStream::connect(socket_path).await?))
-    }
+pub enum WsWriteKind {
+    Tcp(SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, Message>),
+    Socket(SplitSink<WebSocketStream<SocketStreamKind>, Message>),
+}
 
-    #[cfg(windows)]
-    {
-        let client = loop {
-            match ClientOptions::new().open(socket_path) {
-                Ok(client) => break client,
-                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => (),
-                Err(e) => {
-                    log::debug!("failed to connect to named pipe: {socket_path}, {e}");
-                    return Err(Error::FailedResponse(format!(
-                        "Failed to connect to named pipe: {socket_path}, {e}"
-                    )));
-                }
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        };
-        Ok(SocketStreamKind::NamedPipe(client))
+impl WsWriteKind {
+    pub async fn send(&mut self, message: Message) -> crate::Result<()> {
+        match self {
+            Self::Tcp(write) => write.send(message).await?,
+            Self::Socket(write) => write.send(message).await?,
+        }
+        Ok(())
     }
 }

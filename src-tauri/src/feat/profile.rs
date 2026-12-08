@@ -86,9 +86,7 @@ async fn follow_group_selection(group_name: &str) -> Option<std::string::String>
     if current.proxy_type != ProxyType::Selector {
         return None;
     }
-    if current.now.as_deref() == Some(group_name)
-        || rules_reach(&groups, &mihomo.get_rules().await.ok()?.rules, group_name)
-    {
+    if current.now.as_deref() == Some(group_name) || rules_reach(&groups, &mihomo.get_rules().ok()?.rules, group_name) {
         return None;
     }
     if let Err(err) = mihomo.select_node_for_group(&selector, group_name).await {
@@ -159,7 +157,7 @@ async fn finish_proxy_switch(stale_proxies: Vec<std::string::String>) {
 
     if !stale_proxies.is_empty() {
         AsyncHandler::spawn(move || async move {
-            let connections = match mihomo.get_connections().await {
+            let connections = match mihomo.get_connections() {
                 Ok(connections) => connections,
                 Err(err) => {
                     logging!(
@@ -177,7 +175,7 @@ async fn finish_proxy_switch(stale_proxies: Vec<std::string::String>) {
                     .into_iter()
                     .filter(|connection| stale_proxies.iter().any(|proxy| connection.chains.contains(proxy)))
                     .map(|connection| async move {
-                        if let Err(err) = mihomo.close_connection(&connection.id).await {
+                        if let Err(err) = mihomo.close_connection(&connection.id) {
                             logging!(
                                 warn,
                                 Type::Core,

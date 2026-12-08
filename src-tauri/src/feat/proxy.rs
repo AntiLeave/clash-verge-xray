@@ -23,7 +23,7 @@ pub async fn toggle_system_proxy() -> Option<bool> {
 
     if current
         && auto_close_connection
-        && let Err(err) = handle::Handle::mihomo().close_all_connections().await
+        && let Err(err) = handle::Handle::mihomo().close_all_connections()
     {
         logging!(
             error,

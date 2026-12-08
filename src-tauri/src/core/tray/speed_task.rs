@@ -59,17 +59,7 @@ impl TraySpeedController {
                 Self::clear_tray_speed();
             }
             if let Some(stream) = stream {
-                let disconnect = connections_stream::disconnect_connection(stream.connection_id);
-                tokio::pin!(disconnect);
-                tokio::select! {
-                    biased;
-                    _ = Self::wait_until_disabled(enabled), if !disabled => {
-                        Self::clear_tray_speed();
-                        disconnect.await;
-                        return;
-                    }
-                    _ = &mut disconnect => {}
-                }
+                connections_stream::disconnect_connection(stream.connection_id);
             }
             if disabled || handle::Handle::global().is_exiting() || !Self::has_main_tray() {
                 return;

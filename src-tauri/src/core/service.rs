@@ -1252,9 +1252,13 @@ async fn read_chunk(
 // updatedAt changes after cache writes; compare it before and after readback.
 async fn provider_load_times() -> Result<ProviderLoadTimes> {
     let mihomo = Handle::mihomo();
-    let (rules, proxies) = tokio::join!(mihomo.get_rule_providers(), mihomo.get_proxy_providers());
-    let rules = rules.map_err(|error| anyhow!("failed to query rule providers: {error}"))?;
-    let proxies = proxies.map_err(|error| anyhow!("failed to query proxy providers: {error}"))?;
+    let rules = mihomo
+        .get_rule_providers()
+        .map_err(|error| anyhow!("failed to query rule providers: {error}"))?;
+    let proxies = mihomo
+        .get_proxy_providers()
+        .await
+        .map_err(|error| anyhow!("failed to query proxy providers: {error}"))?;
     let mut loaded = ProviderLoadTimes::new();
     for (name, provider) in rules.providers {
         loaded.insert(("rule-providers", name), epoch_nanos(&provider.updated_at));
@@ -1558,7 +1562,7 @@ async fn probe_owner(
                  preserving local proxy state while the core endpoint still answers"
             );
         }
-        let owner_endpoint_available = Handle::mihomo().get_version().await.is_ok();
+        let owner_endpoint_available = Handle::mihomo().get_version().is_ok();
         step = watch.resolve_transport(owner_endpoint_available);
     }
     (step, status)

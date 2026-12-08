@@ -21,10 +21,6 @@ pub(crate) fn get_u64(mapping: &Mapping, key: &str) -> Option<u64> {
     get(mapping, key).and_then(Value::as_u64)
 }
 
-pub(crate) fn get_i64(mapping: &Mapping, key: &str) -> Option<i64> {
-    get(mapping, key).and_then(Value::as_i64)
-}
-
 pub(crate) fn get_mapping<'a>(mapping: &'a Mapping, key: &str) -> Option<&'a Mapping> {
     get(mapping, key).and_then(Value::as_mapping)
 }
@@ -144,12 +140,4 @@ pub(crate) fn yaml_string(value: &Value) -> Option<String> {
         Value::Bool(value) => Some(value.to_string()),
         _ => None,
     }
-}
-
-pub(crate) fn as_u16(value: Option<u64>) -> Option<u16> {
-    value.and_then(|value| u16::try_from(value).ok())
-}
-
-pub(crate) fn as_u32(value: Option<u64>) -> Option<u32> {
-    value.and_then(|value| u32::try_from(value).ok())
 }

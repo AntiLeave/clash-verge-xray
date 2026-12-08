@@ -4,7 +4,7 @@ use serde_yaml_ng::{Mapping, Value};
 
 use crate::{
     model::{ProviderMeta, RuleProviderMeta, SubscriptionInfo},
-    util::{get, get_mapping, get_str, get_string, string_list, yaml_string},
+    util::{get, get_mapping, get_str, get_string, yaml_string},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -184,50 +184,4 @@ fn subscription_info(provider: &Mapping) -> Option<SubscriptionInfo> {
         total: get(info, "Total").and_then(Value::as_i64).unwrap_or(0),
         expire: get(info, "Expire").and_then(Value::as_i64).unwrap_or(0),
     })
-}
-
-pub(crate) fn provider_names(config: &Mapping) -> Vec<String> {
-    let Some(providers) = get_mapping(config, "proxy-providers") else {
-        return Vec::new();
-    };
-    providers
-        .keys()
-        .filter_map(Value::as_str)
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
-pub(crate) fn provider_proxy_names(config: &Mapping, store: &ProviderStore) -> BTreeMap<String, Vec<String>> {
-    let mut result = BTreeMap::new();
-    let Some(providers) = get_mapping(config, "proxy-providers") else {
-        return result;
-    };
-    for (name, provider) in providers {
-        let Some(name) = name.as_str() else {
-            continue;
-        };
-        let Some(provider) = provider.as_mapping() else {
-            continue;
-        };
-        let payload = provider
-            .get(Value::String("payload".to_owned()))
-            .and_then(Value::as_sequence)
-            .map(|items| items.iter().filter_map(Value::as_mapping).cloned().collect::<Vec<_>>())
-            .or_else(|| store.proxy_providers.get(name).cloned())
-            .unwrap_or_default();
-        let names = payload.iter().filter_map(|proxy| get_string(proxy, "name")).collect();
-        result.insert(name.to_owned(), names);
-    }
-    result
-}
-
-pub(crate) fn provider_health_check_url(config: &Mapping, name: &str) -> Option<String> {
-    let provider = get_mapping(config, "proxy-providers")?
-        .get(Value::String(name.to_owned()))?
-        .as_mapping()?;
-    get_mapping(provider, "health-check").and_then(|health| get_string(health, "url"))
-}
-
-pub(crate) fn group_use_providers(group: &Mapping) -> Vec<String> {
-    string_list(get(group, "use"))
 }

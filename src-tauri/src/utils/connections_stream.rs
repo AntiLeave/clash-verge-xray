@@ -112,11 +112,8 @@ impl<T> MihomoWsEventStream<T> {
     }
 }
 
-pub async fn disconnect_connection(connection_id: WsConnectionId) {
-    if let Err(err) = handle::Handle::mihomo()
-        .disconnect(connection_id, Some(MIHOMO_WS_STREAM_CLOSE_CODE))
-        .await
-    {
+pub fn disconnect_connection(connection_id: WsConnectionId) {
+    if let Err(err) = handle::Handle::mihomo().disconnect(connection_id, Some(MIHOMO_WS_STREAM_CLOSE_CODE)) {
         logging!(debug, Type::Tray, "断开 Mihomo WebSocket 连接失败: {err}");
     }
 }

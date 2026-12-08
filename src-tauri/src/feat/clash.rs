@@ -44,7 +44,7 @@ pub async fn restart_app() {
 
 fn after_change_clash_mode() {
     AsyncHandler::spawn(move || async {
-        if let Err(err) = handle::Handle::mihomo().close_all_connections().await {
+        if let Err(err) = handle::Handle::mihomo().close_all_connections() {
             logging!(
                 error,
                 Type::Core,

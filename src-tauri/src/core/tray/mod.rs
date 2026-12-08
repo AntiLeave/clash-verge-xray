@@ -938,7 +938,7 @@ fn on_menu_event(_: &AppHandle, event: MenuEvent) {
                 feat::toggle_tun_mode(None).await;
             }
             MenuIds::CLOSE_ALL_CONNECTIONS => {
-                if let Err(err) = handle::Handle::mihomo().close_all_connections().await {
+                if let Err(err) = handle::Handle::mihomo().close_all_connections() {
                     logging!(error, Type::Tray, "Failed to close all connections from tray: {err}");
                 }
             }

@@ -202,7 +202,7 @@ impl Mihomo {
     }
 
     async fn probe_node(&self, name: &str, test_url: &str, timeout_ms: u32) -> Result<u32> {
-        let controller = self.controller()?.clone();
+        let controller = Arc::clone(self.controller()?);
         let metadata = controller.metadata();
         let _probe = self.probe_lock.lock().await;
         let target = resolve_effective_node(name, &metadata, &self.state())
@@ -259,7 +259,7 @@ impl Mihomo {
     // ------------------------------------------------------
     // |                    compatibility                   |
     // ------------------------------------------------------
-    pub async fn get_version(&self) -> Result<MihomoVersion> {
+    pub fn get_version(&self) -> Result<MihomoVersion> {
         let version = self
             .controller
             .as_ref()
@@ -271,15 +271,15 @@ impl Mihomo {
         })
     }
 
-    pub async fn flush_fakeip(&self) -> Result<()> {
+    pub fn flush_fakeip(&self) -> Result<()> {
         Ok(())
     }
 
-    pub async fn flush_dns(&self) -> Result<()> {
+    pub fn flush_dns(&self) -> Result<()> {
         Ok(())
     }
 
-    pub async fn get_connections(&self) -> Result<Connections> {
+    pub fn get_connections(&self) -> Result<Connections> {
         let state = self.state();
         Ok(Connections {
             download_total: state.down_total,
@@ -290,11 +290,11 @@ impl Mihomo {
         })
     }
 
-    pub async fn close_all_connections(&self) -> Result<()> {
+    pub fn close_all_connections(&self) -> Result<()> {
         Ok(())
     }
 
-    pub async fn close_connection(&self, _connection_id: &str) -> Result<()> {
+    pub fn close_connection(&self, _connection_id: &str) -> Result<()> {
         Ok(())
     }
 
@@ -513,7 +513,7 @@ impl Mihomo {
         Ok(ProxyDelay { delay })
     }
 
-    pub async fn get_rules(&self) -> Result<Rules> {
+    pub fn get_rules(&self) -> Result<Rules> {
         let metadata = self.metadata();
         Ok(Rules {
             rules: metadata
@@ -531,7 +531,7 @@ impl Mihomo {
         })
     }
 
-    pub async fn get_rule_providers(&self) -> Result<RuleProviders> {
+    pub fn get_rule_providers(&self) -> Result<RuleProviders> {
         let metadata = self.metadata();
         Ok(RuleProviders {
             providers: metadata
@@ -563,7 +563,7 @@ impl Mihomo {
             .map_err(controller_error)
     }
 
-    pub async fn get_base_config(&self) -> Result<BaseConfig> {
+    pub fn get_base_config(&self) -> Result<BaseConfig> {
         let metadata = self.metadata();
         let runtime = &metadata.runtime;
         Ok(BaseConfig {
@@ -616,7 +616,7 @@ impl Mihomo {
             .map_err(controller_error)
     }
 
-    pub async fn upgrade_ui(&self) -> Result<()> {
+    pub fn upgrade_ui(&self) -> Result<()> {
         Ok(())
     }
 
@@ -644,11 +644,11 @@ impl Mihomo {
         id
     }
 
-    pub(crate) async fn ws_traffic_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
+    pub(crate) fn ws_traffic_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
     where
         F: Fn(InvokeResponseBody) -> bool + Send + 'static,
     {
-        let controller = self.controller()?.clone();
+        let controller = Arc::clone(self.controller()?);
         let state = Arc::clone(&self.state);
         Ok(self.spawn_ws(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
@@ -663,29 +663,30 @@ impl Mihomo {
         }))
     }
 
-    pub(crate) async fn ws_memory_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
+    pub(crate) fn ws_memory_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
     where
         F: Fn(InvokeResponseBody) -> bool + Send + 'static,
     {
-        let controller = self.controller()?.clone();
+        let controller = Arc::clone(self.controller()?);
         Ok(self.spawn_ws(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(2));
             loop {
                 interval.tick().await;
-                if let Ok(response) = run_xray_api_json(&controller, &["statssys"]).await {
-                    let memory = Memory {
-                        inuse: response.get("Alloc").and_then(Value::as_u64).unwrap_or(0),
-                        oslimit: 0,
-                    };
-                    if !on_message(json_body(&memory)) {
-                        break;
-                    }
+                let Ok(response) = run_xray_api_json(&controller, &["statssys"]).await else {
+                    continue;
+                };
+                let memory = Memory {
+                    inuse: response.get("Alloc").and_then(Value::as_u64).unwrap_or(0),
+                    oslimit: 0,
+                };
+                if !on_message(json_body(&memory)) {
+                    break;
                 }
             }
         }))
     }
 
-    pub(crate) async fn ws_connections_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
+    pub(crate) fn ws_connections_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
     where
         F: Fn(InvokeResponseBody) -> bool + Send + 'static,
     {
@@ -713,7 +714,7 @@ impl Mihomo {
         }))
     }
 
-    pub(crate) async fn ws_connections_count_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
+    pub(crate) fn ws_connections_count_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
     where
         F: Fn(InvokeResponseBody) -> bool + Send + 'static,
     {
@@ -728,7 +729,7 @@ impl Mihomo {
         }))
     }
 
-    pub(crate) async fn ws_logs_checked<F>(&self, _level: LogLevel, on_message: F) -> Result<WsConnectionId>
+    pub(crate) fn ws_logs_checked<F>(&self, _level: LogLevel, on_message: F) -> Result<WsConnectionId>
     where
         F: Fn(InvokeResponseBody) -> bool + Send + 'static,
     {
@@ -766,7 +767,7 @@ impl Mihomo {
         }))
     }
 
-    pub async fn disconnect(&self, id: WsConnectionId, _force_timeout: Option<u64>) -> Result<()> {
+    pub fn disconnect(&self, id: WsConnectionId, _force_timeout: Option<u64>) -> Result<()> {
         let task = match self.ws_tasks.lock() {
             Ok(mut tasks) => tasks.remove(&id),
             Err(poisoned) => poisoned.into_inner().remove(&id),

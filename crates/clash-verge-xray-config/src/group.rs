@@ -370,38 +370,3 @@ fn set_dialer_proxy(outbound: &mut Map<String, JsonValue>, dialer: &str) {
         sockopt.insert("dialerProxy".to_owned(), JsonValue::String(dialer.to_owned()));
     }
 }
-
-pub(crate) fn group_test_urls(config: &Mapping) -> BTreeMap<String, String> {
-    let mut urls = BTreeMap::new();
-    if let Some(groups) = get(config, "proxy-groups").and_then(Value::as_sequence) {
-        for group in groups.iter().filter_map(Value::as_mapping) {
-            let Some(name) = get_string(group, "name") else {
-                continue;
-            };
-            if let Some(url) = get_string(group, "url").or_else(|| get_string(group, "test-url")) {
-                urls.insert(name, url);
-            }
-        }
-    }
-    urls
-}
-
-pub(crate) fn group_health_checks(config: &Mapping) -> BTreeMap<String, (String, u32)> {
-    let mut checks = BTreeMap::new();
-    if let Some(groups) = get(config, "proxy-groups").and_then(Value::as_sequence) {
-        for group in groups.iter().filter_map(Value::as_mapping) {
-            let Some(name) = get_string(group, "name") else {
-                continue;
-            };
-            let Some(url) = get_string(group, "url").or_else(|| get_string(group, "test-url")) else {
-                continue;
-            };
-            let interval = get(group, "interval")
-                .and_then(Value::as_u64)
-                .and_then(|value| u32::try_from(value).ok())
-                .unwrap_or(300);
-            checks.insert(name, (url, interval));
-        }
-    }
-    checks
-}

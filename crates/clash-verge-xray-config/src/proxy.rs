@@ -11,7 +11,6 @@ use crate::{
 };
 
 pub(crate) struct Outbound {
-    pub tag: String,
     pub config: JsonValue,
     pub meta: NodeMeta,
 }
@@ -251,7 +250,7 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
     };
 
     let mut outbound = Map::new();
-    outbound.insert("tag".to_owned(), JsonValue::String(tag.clone()));
+    outbound.insert("tag".to_owned(), JsonValue::String(tag));
     outbound.insert("protocol".to_owned(), JsonValue::String(protocol.to_owned()));
     outbound.insert("settings".to_owned(), settings);
     if let Some(stream) = stream.as_object().filter(|stream| !stream.is_empty()) {
@@ -259,7 +258,6 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
     }
 
     Some(Outbound {
-        tag,
         config: JsonValue::Object(outbound),
         meta: NodeMeta {
             name: entry.name.clone(),

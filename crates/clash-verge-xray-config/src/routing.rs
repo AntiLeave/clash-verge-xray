@@ -5,7 +5,7 @@ use serde_yaml_ng::{Mapping, Value};
 
 use crate::{
     provider::{ProviderStore, rule_provider_payload},
-    util::{get, get_bool, get_mapping, get_str, get_u64, normalize_domain_pattern, string_list},
+    util::{get, get_bool, get_mapping, get_str, get_u64, normalize_domain_pattern},
 };
 
 #[derive(Default)]
@@ -62,6 +62,11 @@ fn inbound_matchers(config: &Mapping) -> InboundMatchers {
 pub(crate) enum RuleTarget {
     Outbound(String),
     Balancer(String),
+}
+
+struct RuleSources<'a> {
+    config: &'a Mapping,
+    store: &'a ProviderStore,
 }
 
 pub(crate) struct TargetResolver<'a> {
@@ -151,17 +156,9 @@ pub(crate) fn build_rules(
     };
 
     let inbound_matchers = inbound_matchers(config);
+    let sources = RuleSources { config, store };
     for rule in configured_rules.iter().filter_map(Value::as_str) {
-        append_clash_rule(
-            rule,
-            resolver,
-            store,
-            config,
-            &inbound_matchers,
-            warnings,
-            &mut rules,
-            0,
-        );
+        append_clash_rule(rule, resolver, &sources, &inbound_matchers, warnings, &mut rules, 0);
     }
 
     rules.push(json!({
@@ -176,8 +173,7 @@ pub(crate) fn build_rules(
 fn append_clash_rule(
     rule: &str,
     resolver: &TargetResolver<'_>,
-    store: &ProviderStore,
-    config: &Mapping,
+    sources: &RuleSources<'_>,
     inbound_matchers: &InboundMatchers,
     warnings: &mut Vec<String>,
     out: &mut Vec<JsonValue>,
@@ -214,7 +210,7 @@ fn append_clash_rule(
         }
         let provider = parts[1];
         let target = parts[2];
-        let Some((behavior, payload)) = rule_provider_payload(config, store, provider) else {
+        let Some((behavior, payload)) = rule_provider_payload(sources.config, sources.store, provider) else {
             warnings.push(format!("rule-set {provider:?} is unavailable or uses mrs; skipped"));
             return;
         };
@@ -242,16 +238,7 @@ fn append_clash_rule(
                 } else {
                     format!("{payload_rule},{target}")
                 };
-                append_clash_rule(
-                    &nested,
-                    resolver,
-                    store,
-                    config,
-                    inbound_matchers,
-                    warnings,
-                    out,
-                    depth + 1,
-                );
+                append_clash_rule(&nested, resolver, sources, inbound_matchers, warnings, out, depth + 1);
             }
         }
         return;
@@ -441,53 +428,6 @@ pub(crate) fn rule_metadata(config: &Mapping) -> Vec<crate::model::RuleMeta> {
         .collect()
 }
 
-pub(crate) fn dns_rule_present(rules: &[JsonValue]) -> bool {
-    rules.iter().any(|rule| {
-        rule.get("outboundTag")
-            .and_then(JsonValue::as_str)
-            .is_some_and(|tag| tag == "dns-out")
-    })
-}
-
-pub(crate) fn group_names_from_rules(config: &Mapping) -> HashSet<String> {
-    let mut names = HashSet::new();
-    let Some(rules) = get(config, "rules").and_then(Value::as_sequence) else {
-        return names;
-    };
-    for rule in rules.iter().filter_map(Value::as_str) {
-        let parts = rule.split(',').map(str::trim).collect::<Vec<_>>();
-        if let Some(target) = parts.get(2).or_else(|| parts.get(1)) {
-            names.insert((*target).to_owned());
-        }
-    }
-    names
-}
-
-pub(crate) fn provider_rules(config: &Mapping) -> BTreeMap<String, Vec<String>> {
-    let mut result = BTreeMap::new();
-    if let Some(providers) = get_mapping(config, "rule-providers") {
-        for (name, provider) in providers {
-            let Some(name) = name.as_str() else {
-                continue;
-            };
-            let Some(provider) = provider.as_mapping() else {
-                continue;
-            };
-            let payload = provider
-                .get(Value::String("payload".to_owned()))
-                .and_then(Value::as_sequence)
-                .map_or_default(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str().map(ToOwned::to_owned))
-                        .collect()
-                });
-            result.insert(name.to_owned(), payload);
-        }
-    }
-    result
-}
-
 pub(crate) fn rule_provider_names(config: &Mapping) -> Vec<String> {
     get_mapping(config, "rule-providers").map_or_default(|providers| {
         providers
@@ -496,8 +436,4 @@ pub(crate) fn rule_provider_names(config: &Mapping) -> Vec<String> {
             .map(ToOwned::to_owned)
             .collect()
     })
-}
-
-pub(crate) fn string_sequence(value: Option<&Value>) -> Vec<String> {
-    string_list(value)
 }

@@ -40,11 +40,7 @@ impl MixedPort {
     /// Returns the Core's live port; reserve this round-trip for user-triggered paths.
     pub async fn effective() -> u16 {
         let desired = Self::desired().await;
-        resolve_effective(
-            || async { Ok(Handle::mihomo().get_base_config().await?.mixed_port) },
-            desired,
-        )
-        .await
+        resolve_effective(|| async { Ok(Handle::mihomo().get_base_config()?.mixed_port) }, desired).await
     }
 }
 

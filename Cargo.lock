@@ -7637,7 +7637,6 @@ name = "tauri-plugin-mihomo"
 version = "0.7.1"
 dependencies = [
  "anyhow",
- "arc-swap",
  "async-trait",
  "chrono",
  "clash-verge-xray-config",

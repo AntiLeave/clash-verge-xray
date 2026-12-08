@@ -22,33 +22,33 @@ pub(crate) fn update_secret(state: State<'_, Mihomo>, secret: Option<&str>) -> R
 
 #[command]
 pub(crate) async fn get_version(state: State<'_, Mihomo>) -> Result<MihomoVersion> {
-    state.get_version().await
+    state.get_version()
 }
 
 #[command]
 pub(crate) async fn flush_fakeip(state: State<'_, Mihomo>) -> Result<()> {
-    state.flush_fakeip().await
+    state.flush_fakeip()
 }
 
 #[command]
 pub(crate) async fn flush_dns(state: State<'_, Mihomo>) -> Result<()> {
-    state.flush_dns().await
+    state.flush_dns()
 }
 
 // connections
 #[command]
 pub(crate) async fn get_connections(state: State<'_, Mihomo>) -> Result<Connections> {
-    state.get_connections().await
+    state.get_connections()
 }
 
 #[command]
 pub(crate) async fn close_all_connections(state: State<'_, Mihomo>) -> Result<()> {
-    state.close_all_connections().await
+    state.close_all_connections()
 }
 
 #[command]
 pub(crate) async fn close_connection(state: State<'_, Mihomo>, connection_id: String) -> Result<()> {
-    state.close_connection(&connection_id).await
+    state.close_connection(&connection_id)
 }
 
 // groups
@@ -157,12 +157,12 @@ pub(crate) async fn delay_proxy_by_name(
 // rules
 #[command]
 pub(crate) async fn get_rules(state: State<'_, Mihomo>) -> Result<Rules> {
-    state.get_rules().await
+    state.get_rules()
 }
 
 #[command]
 pub(crate) async fn get_rule_providers(state: State<'_, Mihomo>) -> Result<RuleProviders> {
-    state.get_rule_providers().await
+    state.get_rule_providers()
 }
 
 #[command]
@@ -173,7 +173,7 @@ pub(crate) async fn update_rule_provider(state: State<'_, Mihomo>, provider_name
 // runtime config
 #[command]
 pub(crate) async fn get_base_config(state: State<'_, Mihomo>) -> Result<BaseConfig> {
-    state.get_base_config().await
+    state.get_base_config()
 }
 
 #[command]
@@ -204,7 +204,7 @@ pub(crate) async fn upgrade_core(state: State<'_, Mihomo>, channel: CoreUpdaterC
 
 #[command]
 pub(crate) async fn upgrade_ui(state: State<'_, Mihomo>) -> Result<()> {
-    state.upgrade_ui().await
+    state.upgrade_ui()
 }
 
 #[command]
@@ -218,9 +218,7 @@ pub(crate) async fn ws_traffic(
     state: State<'_, Mihomo>,
     on_message: Channel<InvokeResponseBody>,
 ) -> Result<WsConnectionId> {
-    state
-        .ws_traffic_checked(move |data| on_message.send(data).is_ok())
-        .await
+    state.ws_traffic_checked(move |data| on_message.send(data).is_ok())
 }
 
 #[command]
@@ -228,7 +226,7 @@ pub(crate) async fn ws_memory(
     state: State<'_, Mihomo>,
     on_message: Channel<InvokeResponseBody>,
 ) -> Result<WsConnectionId> {
-    state.ws_memory_checked(move |data| on_message.send(data).is_ok()).await
+    state.ws_memory_checked(move |data| on_message.send(data).is_ok())
 }
 
 #[command]
@@ -236,9 +234,7 @@ pub(crate) async fn ws_connections(
     state: State<'_, Mihomo>,
     on_message: Channel<InvokeResponseBody>,
 ) -> Result<WsConnectionId> {
-    state
-        .ws_connections_checked(move |data| on_message.send(data).is_ok())
-        .await
+    state.ws_connections_checked(move |data| on_message.send(data).is_ok())
 }
 
 #[command]
@@ -246,9 +242,7 @@ pub(crate) async fn ws_connections_count(
     state: State<'_, Mihomo>,
     on_message: Channel<InvokeResponseBody>,
 ) -> Result<WsConnectionId> {
-    state
-        .ws_connections_count_checked(move |data| on_message.send(data).is_ok())
-        .await
+    state.ws_connections_count_checked(move |data| on_message.send(data).is_ok())
 }
 
 #[command]
@@ -257,9 +251,7 @@ pub(crate) async fn ws_logs(
     level: LogLevel,
     on_message: Channel<InvokeResponseBody>,
 ) -> Result<WsConnectionId> {
-    state
-        .ws_logs_checked(level, move |data| on_message.send(data).is_ok())
-        .await
+    state.ws_logs_checked(level, move |data| on_message.send(data).is_ok())
 }
 
 #[command]
@@ -268,7 +260,7 @@ pub(crate) async fn ws_disconnect(
     id: WsConnectionId,
     force_timeout: Option<u64>,
 ) -> Result<()> {
-    state.disconnect(id, force_timeout).await
+    state.disconnect(id, force_timeout)
 }
 
 #[command]
