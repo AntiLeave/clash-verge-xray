@@ -111,6 +111,8 @@ export const commands = {
     __TAURI_INVOKE<string | null>('take_service_owner_notice'),
   takeDiscardedKeysNotice: () =>
     __TAURI_INVOKE<string | null>('take_discarded_keys_notice'),
+  takeTranslationWarningNotice: () =>
+    __TAURI_INVOKE<string | null>('take_translation_warning_notice'),
   getDnsConfigContent: () =>
     __TAURI_INVOKE<string | null>('get_dns_config_content'),
   validateDnsConfig: () =>
@@ -630,6 +632,7 @@ export type NoticeStatus =
   | 'service_core::sidecar_fallback'
   | 'dns_override::auto_disabled'
   | 'enhance::discarded_keys'
+  | 'config_translation::warning'
   | 'tun_mode::auto_disabled'
   | 'tun_mode::auto_disable_failed'
   | 'app_restart::core_stop_failed'

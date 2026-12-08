@@ -26,6 +26,8 @@ pub enum NoticeStatus {
     DnsOverrideAutoDisabled,
     #[serde(rename = "enhance::discarded_keys")]
     EnhanceDiscardedKeys,
+    #[serde(rename = "config_translation::warning")]
+    ConfigTranslationWarning,
     #[serde(rename = "tun_mode::auto_disabled")]
     TunModeAutoDisabled,
     #[serde(rename = "tun_mode::auto_disable_failed")]
@@ -81,7 +83,7 @@ impl NoticeStatus {
     /// test both derive their variant list from here; expected strings stay
     /// hand-written in the test so renames cannot slip through.
     #[cfg(test)]
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::ImportSubUrlOk,
         Self::ImportSubUrlError,
         Self::SetConfigError,
@@ -91,6 +93,7 @@ impl NoticeStatus {
         Self::ServiceCoreSidecarFallback,
         Self::DnsOverrideAutoDisabled,
         Self::EnhanceDiscardedKeys,
+        Self::ConfigTranslationWarning,
         Self::TunModeAutoDisabled,
         Self::TunModeAutoDisableFailed,
         Self::AppRestartCoreStopFailed,
@@ -135,6 +138,7 @@ mod tests {
             "service_core::sidecar_fallback",
             "dns_override::auto_disabled",
             "enhance::discarded_keys",
+            "config_translation::warning",
             "tun_mode::auto_disabled",
             "tun_mode::auto_disable_failed",
             "app_restart::core_stop_failed",

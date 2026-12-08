@@ -264,6 +264,10 @@ export async function takeDiscardedKeysNotice() {
   return commands.takeDiscardedKeysNotice()
 }
 
+export async function takeTranslationWarningNotice() {
+  return commands.takeTranslationWarningNotice()
+}
+
 export async function getSystemProxy() {
   return commands.getSysProxy()
 }

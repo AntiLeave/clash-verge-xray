@@ -50,6 +50,12 @@ pub fn take_discarded_keys_notice() -> Option<std::string::String> {
 
 #[tauri::command]
 #[specta::specta]
+pub fn take_translation_warning_notice() -> Option<std::string::String> {
+    crate::config::take_translation_warning_notice().map(Into::into)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn get_runtime_proxy_chain_config(
     proxy_chain_exit_node: std::string::String,
 ) -> CmdResult<std::string::String> {

@@ -6,6 +6,7 @@ import {
   takeDnsOverrideNotice,
   takeServiceFallbackNotice,
   takeServiceRepairNotice,
+  takeTranslationWarningNotice,
 } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
 import { revalidateQueries } from '@/services/query-client'
@@ -27,6 +28,7 @@ vi.mock('@/services/cmds', () => ({
   takeServiceFallbackNotice: vi.fn().mockResolvedValue(null),
   takeServiceRepairNotice: vi.fn().mockResolvedValue(false),
   takeServiceOwnerNotice: vi.fn().mockResolvedValue(null),
+  takeTranslationWarningNotice: vi.fn().mockResolvedValue(null),
 }))
 vi.mock('@/services/service-request', () => ({ requestService: vi.fn() }))
 vi.mock('@/services/notice-service', () => ({
@@ -162,6 +164,23 @@ it('drains a DNS notice after listeners mount without duplicating its live event
     'settings.modals.dns.protection.autoDisabled',
   )
   expect(revalidateQueries).toHaveBeenCalledWith([['getVergeConfig']])
+})
+
+it('drains translation warnings after listeners mount without duplicating the live event', async () => {
+  vi.mocked(takeTranslationWarningNotice)
+    .mockResolvedValueOnce('proxy "h2-node" was skipped')
+    .mockResolvedValue(null)
+
+  const bus = await mountBus()
+
+  bus.onSubscribed()
+  bus.handlers['verge://notice-message'](['config_translation::warning', ''])
+  await flush()
+
+  expect(showNotice.warning).toHaveBeenCalledExactlyOnceWith(
+    'proxy "h2-node" was skipped',
+    0,
+  )
 })
 
 it('offers service reinstallation for a startup path refusal even before listeners mount', async () => {

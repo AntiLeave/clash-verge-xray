@@ -23,6 +23,7 @@ use backon::{ExponentialBuilder, Retryable as _};
 use clash_verge_draft::Draft;
 use clash_verge_logging::{Type, logging, logging_error};
 use clash_verge_runtime_bundle::resolve_provider_path_conflicts;
+use parking_lot::Mutex as ParkingMutex;
 use serde_yaml_ng::{Mapping, Value};
 use std::{collections::HashSet, path::PathBuf};
 use tokio::sync::{Mutex, MutexGuard, OnceCell};
@@ -40,6 +41,37 @@ static CONFIG_WRITE_LOCK: Mutex<()> = Mutex::const_new(());
 
 static RUNTIME_YAML_CACHE: parking_lot::Mutex<Option<(u64, std::sync::Arc<std::string::String>)>> =
     parking_lot::Mutex::new(None);
+
+struct TranslationWarningNotice {
+    pending: Option<std::string::String>,
+    last: Vec<std::string::String>,
+}
+
+static TRANSLATION_WARNING_NOTICE: ParkingMutex<TranslationWarningNotice> =
+    ParkingMutex::new(TranslationWarningNotice {
+        pending: None,
+        last: Vec::new(),
+    });
+
+pub(crate) fn take_translation_warning_notice() -> Option<std::string::String> {
+    TRANSLATION_WARNING_NOTICE.lock().pending.take()
+}
+
+/// One notice per distinct warning set, so unchanged regenerations stay quiet.
+fn notify_translation_warnings(warnings: &[std::string::String]) {
+    let mut notice = TRANSLATION_WARNING_NOTICE.lock();
+    if notice.last == warnings {
+        return;
+    }
+    notice.last = warnings.to_vec();
+    notice.pending = (!warnings.is_empty()).then(|| warnings.join("\n"));
+    let should_notify = !warnings.is_empty();
+    drop(notice);
+
+    if should_notify {
+        Handle::notice(NoticeStatus::ConfigTranslationWarning, "");
+    }
+}
 
 impl Config {
     async fn global() -> &'static Self {
@@ -295,6 +327,7 @@ impl Config {
         for warning in &translation.warnings {
             logging!(warn, Type::Config, "Xray translation: {warning}");
         }
+        notify_translation_warnings(&translation.warnings);
         crate::core::xray::set_config(translation.config);
         crate::core::xray::set_metadata(translation.metadata);
 

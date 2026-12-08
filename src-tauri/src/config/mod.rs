@@ -12,7 +12,7 @@ pub mod runtime;
 pub(crate) mod snapshot;
 mod verge;
 
-pub(crate) use self::config::Config;
+pub(crate) use self::config::{Config, take_translation_warning_notice};
 pub(crate) use self::prfitem::{
     build_remote_profile, download_subscription, prepare_remote_refresh, read_profile_item_file, subscription_proxy,
 };

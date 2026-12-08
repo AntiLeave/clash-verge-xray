@@ -56,6 +56,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::take_service_repair_notice,
             cmd::take_service_owner_notice,
             cmd::take_discarded_keys_notice,
+            cmd::take_translation_warning_notice,
             cmd::get_dns_config_content,
             cmd::validate_dns_config,
             cmd::get_clash_logs,

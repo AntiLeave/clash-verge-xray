@@ -7,6 +7,7 @@ import {
   takeServiceFallbackNotice,
   takeServiceOwnerNotice,
   takeServiceRepairNotice,
+  takeTranslationWarningNotice,
 } from '@/services/cmds'
 import type { NoticeStatus } from '@/services/contract'
 import { hideNotice, showNotice } from '@/services/notice-service'
@@ -157,6 +158,17 @@ const handlers: Record<
       })
       .catch((error) => {
         console.error('Failed to read the pending discarded keys notice', error)
+      })
+  },
+  'config_translation::warning': () => {
+    void takeTranslationWarningNotice()
+      .then((warnings) => {
+        if (warnings) {
+          showNotice.warning(warnings, 0)
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to read the Xray translation warnings', error)
       })
   },
   'tun_mode::auto_disabled': () =>
