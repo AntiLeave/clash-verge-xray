@@ -83,7 +83,7 @@ impl TraySpeedController {
     }
 
     async fn read_speed(stream: &mut Option<MihomoWsEventStream<TrafficSpeedEvent>>) {
-        let speed_stream = match connections_stream::connect_traffic_stream().await {
+        let speed_stream = match connections_stream::connect_traffic_stream() {
             Ok(connected) => stream.insert(connected),
             Err(err) => {
                 logging!(debug, Type::Tray, "托盘速率流连接失败，稍后重试: {err}");

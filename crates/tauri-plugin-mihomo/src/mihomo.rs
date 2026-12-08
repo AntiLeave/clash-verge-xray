@@ -644,6 +644,18 @@ impl Mihomo {
         id
     }
 
+    pub fn ws_traffic<F>(&self, on_message: F) -> Result<WsConnectionId>
+    where
+        F: Fn(String) + Send + 'static,
+    {
+        self.ws_traffic_checked(move |body| {
+            if let InvokeResponseBody::Json(message) = body {
+                on_message(message);
+            }
+            true
+        })
+    }
+
     pub(crate) fn ws_traffic_checked<F>(&self, on_message: F) -> Result<WsConnectionId>
     where
         F: Fn(InvokeResponseBody) -> bool + Send + 'static,

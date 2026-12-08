@@ -57,18 +57,16 @@ fn try_send_internal_event<T>(message_tx: &mpsc::Sender<InternalWsEvent<T>>, eve
     }
 }
 
-pub async fn connect_traffic_stream() -> Result<MihomoWsEventStream<TrafficSpeedEvent>> {
+pub fn connect_traffic_stream() -> Result<MihomoWsEventStream<TrafficSpeedEvent>> {
     let (message_tx, message_rx) = mpsc::channel::<InternalWsEvent<TrafficSpeedEvent>>(MIHOMO_WS_STREAM_BUFFER_SIZE);
-    let connection_id = handle::Handle::mihomo()
-        .ws_traffic({
-            let message_tx = message_tx.clone();
-            move |message| {
-                if let Some(event) = parse_traffic_event(message.as_bytes()) {
-                    try_send_internal_event(&message_tx, event);
-                }
+    let connection_id = handle::Handle::mihomo().ws_traffic({
+        let message_tx = message_tx.clone();
+        move |message| {
+            if let Some(event) = parse_traffic_event(message.as_bytes()) {
+                try_send_internal_event(&message_tx, event);
             }
-        })
-        .await?;
+        }
+    })?;
     drop(message_tx);
     Ok(MihomoWsEventStream {
         connection_id,
