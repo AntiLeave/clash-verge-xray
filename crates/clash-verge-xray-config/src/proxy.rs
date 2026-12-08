@@ -13,6 +13,7 @@ use crate::{
 pub(crate) struct Outbound {
     pub config: JsonValue,
     pub meta: NodeMeta,
+    pub dialer_proxy: Option<String>,
 }
 
 pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> Option<Outbound> {
@@ -32,6 +33,7 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
     }
 
     let mut stream = stream_settings(proxy, &kind, warnings)?;
+    let dialer_proxy = get_string(proxy, "dialer-proxy").filter(|dialer| !dialer.is_empty());
     let (protocol, settings) = match kind.as_str() {
         "vless" => {
             let uuid = get_string(proxy, "uuid").unwrap_or_default();
@@ -259,6 +261,7 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
 
     Some(Outbound {
         config: JsonValue::Object(outbound),
+        dialer_proxy,
         meta: NodeMeta {
             name: entry.name.clone(),
             proxy_type: proxy_type_name(&kind),
@@ -422,14 +425,29 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
     if get_bool(proxy, "mptcp").unwrap_or(false) {
         sockopt.insert("tcpMptcp".to_owned(), JsonValue::Bool(true));
     }
-    if let Some(dialer) = get_str(proxy, "dialer-proxy").filter(|dialer| !dialer.is_empty()) {
-        sockopt.insert("dialerProxy".to_owned(), JsonValue::String(format!("proxy:{dialer}")));
-    }
     if !sockopt.is_empty() {
         stream.insert("sockopt".to_owned(), JsonValue::Object(sockopt));
     }
 
     Some(JsonValue::Object(stream))
+}
+
+pub(crate) fn set_dialer_proxy(outbound: &mut Map<String, JsonValue>, dialer: &str) {
+    let stream = outbound
+        .entry("streamSettings".to_owned())
+        .or_insert_with(|| JsonValue::Object(Map::new()));
+    if !stream.is_object() {
+        *stream = JsonValue::Object(Map::new());
+    }
+    let Some(stream) = stream.as_object_mut() else {
+        return;
+    };
+    let sockopt = stream
+        .entry("sockopt".to_owned())
+        .or_insert_with(|| JsonValue::Object(Map::new()));
+    if let Some(sockopt) = sockopt.as_object_mut() {
+        sockopt.insert("dialerProxy".to_owned(), JsonValue::String(dialer.to_owned()));
+    }
 }
 
 fn append_websocket(stream: &mut Map<String, JsonValue>, proxy: &Mapping, options: Option<&Mapping>) {

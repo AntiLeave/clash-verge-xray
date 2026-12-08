@@ -322,7 +322,7 @@ impl Config {
         }
 
         let provider_store = crate::core::xray::load_providers(&config).await;
-        let options = crate::core::xray::translation_options();
+        let options = crate::core::xray::translation_options_for(profiles);
         let translation = clash_verge_xray_config::translate(&config, &options, &provider_store)?;
         for warning in &translation.warnings {
             logging!(warn, Type::Config, "Xray translation: {warning}");

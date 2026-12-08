@@ -15,7 +15,12 @@ use serde_yaml_ng::{Mapping, Value};
 use tauri::Manager as _;
 use tokio::sync::broadcast;
 
-use crate::{config::Config, core::CoreManager, core::handle::Handle, utils::dirs};
+use crate::{
+    config::{Config, IProfiles},
+    core::CoreManager,
+    core::handle::Handle,
+    utils::dirs,
+};
 use clash_verge_logging::{Type, logging};
 
 use tauri_plugin_mihomo::Controller;
@@ -243,7 +248,22 @@ pub fn translation_options() -> TranslationOptions {
         api_listen,
         probe_port: Some(probe_port),
         mixed_port_override: None,
+        group_selections: Default::default(),
     }
+}
+
+pub fn translation_options_for(profiles: &IProfiles) -> TranslationOptions {
+    let mut options = translation_options();
+    options.group_selections = profiles
+        .current
+        .as_ref()
+        .and_then(|uid| profiles.get_item(uid).ok())
+        .and_then(|item| item.selected.as_deref())
+        .into_iter()
+        .flatten()
+        .filter_map(|selected| Some((selected.name.as_ref()?.to_string(), selected.now.as_ref()?.to_string())))
+        .collect();
+    options
 }
 
 pub fn disable_tun(config: &mut serde_json::Value) {

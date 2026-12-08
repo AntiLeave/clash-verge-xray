@@ -7,7 +7,7 @@ use serde_yaml_ng::{Mapping, Value};
 use crate::{
     model::GroupMeta,
     provider::ProxyEntry,
-    proxy::Outbound,
+    proxy::{self, Outbound},
     util::{get, get_bool, get_str, get_string, proxy_type_name, string_list},
 };
 
@@ -345,28 +345,10 @@ fn build_relay_outbounds(
         let object = outbound.as_object_mut()?;
         object.insert("tag".to_owned(), JsonValue::String(tag.clone()));
         if let Some(previous) = &previous_tag {
-            set_dialer_proxy(object, previous);
+            proxy::set_dialer_proxy(object, previous);
         }
         previous_tag = Some(tag);
         outbounds.push(outbound);
     }
     Some(outbounds)
-}
-
-fn set_dialer_proxy(outbound: &mut Map<String, JsonValue>, dialer: &str) {
-    let stream = outbound
-        .entry("streamSettings".to_owned())
-        .or_insert_with(|| JsonValue::Object(Map::new()));
-    if !stream.is_object() {
-        *stream = JsonValue::Object(Map::new());
-    }
-    let Some(stream) = stream.as_object_mut() else {
-        return;
-    };
-    let sockopt = stream
-        .entry("sockopt".to_owned())
-        .or_insert_with(|| JsonValue::Object(Map::new()));
-    if let Some(sockopt) = sockopt.as_object_mut() {
-        sockopt.insert("dialerProxy".to_owned(), JsonValue::String(dialer.to_owned()));
-    }
 }

@@ -15,6 +15,8 @@ pub struct XrayMetadata {
     pub node_tags: BTreeMap<String, String>,
     /// Clash group name -> Xray balancer tag or relay outbound tag.
     pub group_tags: BTreeMap<String, String>,
+    /// Groups referenced by `dialer-proxy`; selecting a member changes outbound tags.
+    pub dialer_groups: std::collections::BTreeSet<String>,
     pub probe_port: u16,
     pub probe_balancer: String,
 }

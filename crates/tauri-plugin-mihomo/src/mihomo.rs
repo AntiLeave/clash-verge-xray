@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
@@ -69,6 +69,10 @@ impl Mihomo {
         self.controller
             .as_ref()
             .map_or_else(|| Arc::new(XrayMetadata::default()), |controller| controller.metadata())
+    }
+
+    pub fn dialer_groups(&self) -> BTreeSet<String> {
+        self.metadata().dialer_groups.clone()
     }
 
     async fn ensure_fresh(&self) -> Result<()> {

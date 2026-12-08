@@ -8,7 +8,7 @@ mod proxy;
 mod routing;
 mod util;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as JsonValue, json};
 use serde_yaml_ng::{Mapping, Value};
@@ -26,6 +26,7 @@ pub struct TranslationOptions {
     pub api_listen: String,
     pub probe_port: Option<u16>,
     pub mixed_port_override: Option<u16>,
+    pub group_selections: BTreeMap<String, String>,
 }
 
 impl Default for TranslationOptions {
@@ -34,6 +35,7 @@ impl Default for TranslationOptions {
             api_listen: "127.0.0.1:19090".to_owned(),
             probe_port: None,
             mixed_port_override: None,
+            group_selections: BTreeMap::new(),
         }
     }
 }
@@ -66,6 +68,7 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
     }
 
     let groups = group::build_groups(config, &entries, &outbounds, &mut warnings);
+    let dialer_groups = apply_dialer_proxies(&mut outbounds, &groups, &options.group_selections, &mut warnings);
 
     let dns_plan = dns::build_dns(config, ipv6, tun_enabled, store, &mut warnings);
     let (inbound_plan, inbound_warnings) = inbound::build_inbounds(config, options.mixed_port_override);
@@ -193,6 +196,7 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
         rules: routing::rule_metadata(config),
         node_tags: groups.node_tags,
         group_tags: groups.group_tags,
+        dialer_groups,
         probe_port,
         probe_balancer: "probe".to_owned(),
     };
@@ -202,6 +206,111 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
         metadata,
         warnings,
     })
+}
+
+struct DialerContext<'a> {
+    groups: &'a [GroupMeta],
+    node_tags: &'a BTreeMap<String, String>,
+    group_tags: &'a BTreeMap<String, String>,
+    relay_groups: &'a std::collections::HashSet<String>,
+    selections: &'a BTreeMap<String, String>,
+}
+
+fn apply_dialer_proxies(
+    outbounds: &mut [proxy::Outbound],
+    groups: &group::GroupsPlan,
+    selections: &BTreeMap<String, String>,
+    warnings: &mut Vec<String>,
+) -> BTreeSet<String> {
+    let context = DialerContext {
+        groups: &groups.groups,
+        node_tags: &groups.node_tags,
+        group_tags: &groups.group_tags,
+        relay_groups: &groups.relay_groups,
+        selections,
+    };
+    let mut dialer_groups = BTreeSet::new();
+    for outbound in outbounds {
+        let Some(dialer) = outbound.dialer_proxy.take() else {
+            continue;
+        };
+        let Some(tag) = resolve_dialer_tag(&dialer, &context, &mut dialer_groups, &mut BTreeSet::new(), warnings)
+        else {
+            warnings.push(format!(
+                "proxy {:?} uses dialer-proxy {:?}, which has no Xray outbound; chaining is disabled",
+                outbound.meta.name, dialer
+            ));
+            continue;
+        };
+        if tag == "block" {
+            warnings.push(format!(
+                "proxy {:?} uses dialer-proxy {:?}, which resolves to REJECT; chaining is disabled",
+                outbound.meta.name, dialer
+            ));
+            continue;
+        }
+        if let Some(config) = outbound.config.as_object_mut() {
+            proxy::set_dialer_proxy(config, &tag);
+        }
+    }
+    dialer_groups
+}
+
+fn resolve_dialer_tag(
+    target: &str,
+    context: &DialerContext<'_>,
+    dialer_groups: &mut BTreeSet<String>,
+    visiting: &mut BTreeSet<String>,
+    warnings: &mut Vec<String>,
+) -> Option<String> {
+    if let Some(tag) = context.node_tags.get(target) {
+        return Some(tag.clone());
+    }
+    match target {
+        "DIRECT" => return Some("direct".to_owned()),
+        "REJECT" | "REJECT-DROP" => return Some("block".to_owned()),
+        _ => {}
+    }
+    if !visiting.insert(target.to_owned()) {
+        warnings.push(format!(
+            "dialer-proxy group {target:?} contains a cycle; chaining is disabled"
+        ));
+        return None;
+    }
+    let result = if context.relay_groups.contains(target) {
+        dialer_groups.insert(target.to_owned());
+        context.group_tags.get(target).cloned()
+    } else if let Some(group) = context.groups.iter().find(|group| group.name == target) {
+        dialer_groups.insert(target.to_owned());
+        let selected = context
+            .selections
+            .get(target)
+            .filter(|member| group.members.iter().any(|candidate| candidate == *member));
+        if context.selections.contains_key(target) && selected.is_none() {
+            warnings.push(format!(
+                "dialer-proxy group {target:?} has a stale selection; falling back to its first member"
+            ));
+        }
+        let member = selected.or_else(|| group.members.first());
+        if member.is_none() {
+            warnings.push(format!(
+                "dialer-proxy group {target:?} has no members; chaining is disabled"
+            ));
+        }
+        if selected.is_none()
+            && matches!(group.group_type.as_str(), "URLTest" | "Fallback" | "LoadBalance")
+            && let Some(member) = member
+        {
+            warnings.push(format!(
+                "dialer-proxy group {target:?} is dynamic; using its first member {member:?}"
+            ));
+        }
+        member.and_then(|member| resolve_dialer_tag(member, context, dialer_groups, visiting, warnings))
+    } else {
+        None
+    };
+    visiting.remove(target);
+    result
 }
 
 fn xray_log_level(level: &str) -> &'static str {
@@ -240,9 +349,19 @@ mod tests {
     use super::*;
 
     fn translate_yaml(yaml: &str) -> Translation {
+        translate_yaml_with_selections(yaml, &[])
+    }
+
+    fn translate_yaml_with_selections(yaml: &str, selections: &[(&str, &str)]) -> Translation {
         let config: Mapping = serde_yaml_ng::from_str(yaml).expect("test config should parse");
-        translate(&config, &TranslationOptions::default(), &ProviderStore::default())
-            .expect("translation should succeed")
+        let options = TranslationOptions {
+            group_selections: selections
+                .iter()
+                .map(|(group, node)| ((*group).to_owned(), (*node).to_owned()))
+                .collect(),
+            ..Default::default()
+        };
+        translate(&config, &options, &ProviderStore::default()).expect("translation should succeed")
     }
 
     fn outbound<'a>(translation: &'a Translation, tag: &str) -> &'a JsonValue {
@@ -288,6 +407,71 @@ proxies:
         );
         assert_eq!(settings.get("encryption").and_then(JsonValue::as_str), Some("none"));
         assert!(settings.get("vnext").is_none());
+    }
+
+    #[test]
+    fn dialer_proxy_group_resolves_to_its_selected_member() {
+        let yaml = r"
+proxies:
+  - name: chain
+    type: trojan
+    server: chain.example.com
+    port: 443
+    password: secret
+  - name: exit
+    type: trojan
+    server: exit.example.com
+    port: 443
+    password: secret
+    dialer-proxy: Chain
+proxy-groups:
+  - name: Chain
+    type: select
+    proxies: [DIRECT, chain]
+";
+        let default_translation = translate_yaml(yaml);
+        assert_eq!(
+            outbound(&default_translation, "proxy:exit")
+                .pointer("/streamSettings/sockopt/dialerProxy")
+                .and_then(JsonValue::as_str),
+            Some("direct")
+        );
+        assert!(default_translation.metadata.dialer_groups.contains("Chain"));
+
+        let selected_translation = translate_yaml_with_selections(yaml, &[("Chain", "chain")]);
+        assert_eq!(
+            outbound(&selected_translation, "proxy:exit")
+                .pointer("/streamSettings/sockopt/dialerProxy")
+                .and_then(JsonValue::as_str),
+            Some("proxy:chain")
+        );
+    }
+
+    #[test]
+    fn concrete_dialer_proxy_keeps_using_the_node_tag() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: chain
+    type: trojan
+    server: chain.example.com
+    port: 443
+    password: secret
+  - name: exit
+    type: trojan
+    server: exit.example.com
+    port: 443
+    password: secret
+    dialer-proxy: chain
+",
+        );
+        assert_eq!(
+            outbound(&translation, "proxy:exit")
+                .pointer("/streamSettings/sockopt/dialerProxy")
+                .and_then(JsonValue::as_str),
+            Some("proxy:chain")
+        );
+        assert!(translation.metadata.dialer_groups.is_empty());
     }
 
     #[test]

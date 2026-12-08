@@ -31,6 +31,7 @@
 - 修复端口转发隧道不生效，支持带端口的地址、TCP/UDP 网络和 IPv6 目标
 - 修复代理组的 `include-all-providers`、`filter`、`exclude-filter` 未生效及空组无法使用
 - 修复 DNS 的 IPv6 开关未生效，以及 `nameserver-policy` 的 `rule-set:` 规则集未展开
+- 修复 `dialer-proxy` 指向策略组时连接失败，切换组内节点后自动生效
 - 修复 `IN-PORT`、`IN-TYPE`、`IN-NAME` 规则匹配错误
 - 修复 WireGuard 节点的 `reserved`、`pre-shared-key`、`allowed-ips` 和 DNS 配置未生效
 

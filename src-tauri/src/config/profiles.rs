@@ -483,7 +483,7 @@ async fn update_tray_after_activation(generation: u64) {
     }
 }
 
-async fn persist_selected_update<F, Fut>(supersede: bool, edit: F) -> Result<()>
+async fn persist_selected_update<F, Fut>(supersede: bool, edit: F) -> Result<bool>
 where
     F: FnOnce(IProfiles) -> Fut + Send,
     Fut: std::future::Future<Output = Result<(IProfiles, bool)>> + Send,
@@ -495,7 +495,36 @@ where
         }
         announce(Refresh::Profiles);
     }
-    Ok(())
+    Ok(changed)
+}
+
+/// A selected chain member is baked into `dialerProxy`; reload so Xray sees the new outbound.
+fn refresh_dialer_chain(group_name: &str) {
+    if !handle::Handle::mihomo().dialer_groups().contains(group_name) {
+        return;
+    }
+    let group_name = group_name.to_owned();
+    AsyncHandler::spawn(move || async move {
+        match crate::core::CoreManager::global().update_config_forced().await {
+            Ok(outcome) if outcome.is_valid() => {
+                logging!(
+                    info,
+                    Type::Config,
+                    "Reloaded Xray config after selecting dialer-proxy group {group_name:?}"
+                );
+            }
+            Ok(outcome) => logging!(
+                warn,
+                Type::Config,
+                "Failed to reload Xray config after selecting dialer-proxy group {group_name:?}: {outcome}"
+            ),
+            Err(error) => logging!(
+                warn,
+                Type::Config,
+                "Failed to reload Xray config after selecting dialer-proxy group {group_name:?}: {error:#}"
+            ),
+        }
+    });
 }
 
 fn current_item_mut(profiles: &mut IProfiles) -> Option<&mut PrfItem> {
@@ -509,7 +538,7 @@ fn current_item_mut(profiles: &mut IProfiles) -> Option<&mut PrfItem> {
 
 /// Records a backend-made selection so the next core start restores it.
 pub(crate) async fn record_selected_node(group_name: &str, node: &str) -> Result<()> {
-    persist_selected_update(true, move |mut profiles| async move {
+    let changed = persist_selected_update(true, move |mut profiles| async move {
         let Some(item) = current_item_mut(&mut profiles) else {
             return Ok((profiles, false));
         };
@@ -533,7 +562,11 @@ pub(crate) async fn record_selected_node(group_name: &str, node: &str) -> Result
         save_profiles(&profiles).await?;
         Ok((profiles, true))
     })
-    .await
+    .await?;
+    if changed {
+        refresh_dialer_chain(group_name);
+    }
+    Ok(())
 }
 
 fn remove_selected_node(selected: &mut Vec<PrfSelected>, group_name: &str) -> bool {
@@ -543,7 +576,7 @@ fn remove_selected_node(selected: &mut Vec<PrfSelected>, group_name: &str) -> bo
 }
 
 pub(crate) async fn forget_selected_node(group_name: &str) -> Result<()> {
-    persist_selected_update(true, move |mut profiles| async move {
+    let changed = persist_selected_update(true, move |mut profiles| async move {
         let Some(item) = current_item_mut(&mut profiles) else {
             return Ok((profiles, false));
         };
@@ -562,7 +595,11 @@ pub(crate) async fn forget_selected_node(group_name: &str) -> Result<()> {
         save_profiles(&profiles).await?;
         Ok((profiles, true))
     })
-    .await
+    .await?;
+    if changed {
+        refresh_dialer_chain(group_name);
+    }
+    Ok(())
 }
 
 async fn persist_reconciled_selected(
@@ -593,7 +630,8 @@ async fn persist_reconciled_selected(
         save_profiles(&profiles).await?;
         Ok((profiles, true))
     })
-    .await
+    .await?;
+    Ok(())
 }
 
 /// Retries selections while provider-backed groups finish loading.
