@@ -475,6 +475,57 @@ proxies:
     }
 
     #[test]
+    fn xhttp_download_settings_are_mapped() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: node
+    type: vless
+    server: main.example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    network: xhttp
+    tls: true
+    servername: main.example.com
+    xhttp-opts:
+      path: /main
+      host: main.example.com
+      mode: packet-up
+      download-settings:
+        server: down.example.com
+        port: 8443
+        path: /down
+        host: down.example.com
+        tls: true
+        servername: down.example.com
+",
+        );
+        let download = outbound(&translation, "proxy:node")
+            .pointer("/streamSettings/xhttpSettings/downloadSettings")
+            .expect("download settings should exist");
+        assert_eq!(
+            download.get("address").and_then(JsonValue::as_str),
+            Some("down.example.com")
+        );
+        assert_eq!(download.get("port").and_then(JsonValue::as_u64), Some(8443));
+        assert_eq!(download.get("network").and_then(JsonValue::as_str), Some("xhttp"));
+        assert_eq!(download.get("security").and_then(JsonValue::as_str), Some("tls"));
+        assert_eq!(
+            download.pointer("/xhttpSettings/path").and_then(JsonValue::as_str),
+            Some("/down")
+        );
+        assert_eq!(
+            download.pointer("/xhttpSettings/host").and_then(JsonValue::as_str),
+            Some("down.example.com")
+        );
+        assert_eq!(
+            download.pointer("/tlsSettings/serverName").and_then(JsonValue::as_str),
+            Some("down.example.com")
+        );
+        assert!(download.pointer("/xhttpSettings/downloadSettings").is_none());
+    }
+
+    #[test]
     fn static_ech_config_is_mapped_to_tls_settings() {
         let translation = translate_yaml(
             r"

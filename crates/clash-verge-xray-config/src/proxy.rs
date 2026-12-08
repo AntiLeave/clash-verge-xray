@@ -333,7 +333,7 @@ fn stream_settings(
         "xhttp" | "splithttp" => {
             stream.insert("network".to_owned(), JsonValue::String("xhttp".to_owned()));
             if let Some(options) = get_mapping(proxy, "xhttp-opts").or_else(|| get_mapping(proxy, "splithttp-opts")) {
-                append_xhttp_settings(&mut stream, proxy, options, warnings);
+                append_xhttp_settings(&mut stream, proxy, options, kind, ech_dns_server, warnings);
             }
         }
         "kcp" => {
@@ -491,6 +491,8 @@ fn append_xhttp_settings(
     stream: &mut Map<String, JsonValue>,
     proxy: &Mapping,
     options: &Mapping,
+    kind: &str,
+    ech_dns_server: Option<&str>,
     warnings: &mut Vec<String>,
 ) {
     let mut xhttp = Map::new();
@@ -544,17 +546,97 @@ fn append_xhttp_settings(
             xhttp.insert("xmux".to_owned(), JsonValue::Object(xmux));
         }
     }
-    for key in ["download-settings", "max-receive-buffer-per-stream"] {
-        if get(options, key).is_some() {
-            warnings.push(format!(
-                "proxy {:?} uses xhttp-opts.{key}, which the Xray translator does not support; ignored",
-                get_str(proxy, "name").unwrap_or_default()
-            ));
-        }
+    if get(options, "max-receive-buffer-per-stream").is_some() {
+        warnings.push(format!(
+            "proxy {:?} uses xhttp-opts.max-receive-buffer-per-stream, which Xray does not support; ignored",
+            get_str(proxy, "name").unwrap_or_default()
+        ));
+    }
+    if let Some(download) = get_mapping(options, "download-settings") {
+        append_xhttp_download_settings(&mut xhttp, proxy, options, download, kind, ech_dns_server, warnings);
     }
     if !xhttp.is_empty() {
         stream.insert("xhttpSettings".to_owned(), JsonValue::Object(xhttp));
     }
+}
+
+fn append_xhttp_download_settings(
+    xhttp: &mut Map<String, JsonValue>,
+    proxy: &Mapping,
+    options: &Mapping,
+    download: &Mapping,
+    kind: &str,
+    ech_dns_server: Option<&str>,
+    warnings: &mut Vec<String>,
+) {
+    let name = get_str(proxy, "name").unwrap_or_default();
+    if get_str(options, "mode").is_some_and(|mode| mode.eq_ignore_ascii_case("stream-one")) {
+        warnings.push(format!(
+            "proxy {name:?} uses xhttp-opts.download-settings with stream-one mode; ignored"
+        ));
+        return;
+    }
+
+    let mut synthetic = proxy.clone();
+    synthetic.insert("network".into(), Value::String("xhttp".into()));
+    synthetic.remove("dialer-proxy");
+    for key in [
+        "server",
+        "port",
+        "tls",
+        "alpn",
+        "ech-opts",
+        "reality-opts",
+        "skip-cert-verify",
+        "name-cert-verify",
+        "fingerprint",
+        "certificate",
+        "private-key",
+        "servername",
+        "client-fingerprint",
+    ] {
+        if let Some(value) = get(download, key) {
+            synthetic.insert(key.into(), value.clone());
+        }
+    }
+    for key in ["shadow-tls-opts", "restls-opts", "jls-opts"] {
+        if get(download, key).is_some() {
+            warnings.push(format!(
+                "proxy {name:?} uses xhttp-opts.download-settings.{key}, which the Xray translator does not support; ignored"
+            ));
+        }
+    }
+    if get(download, "max-receive-buffer-per-stream").is_some() {
+        warnings.push(format!(
+            "proxy {name:?} uses xhttp-opts.download-settings.max-receive-buffer-per-stream, which Xray does not support; ignored"
+        ));
+    }
+
+    let mut xhttp_options = get_mapping(proxy, "xhttp-opts")
+        .or_else(|| get_mapping(proxy, "splithttp-opts"))
+        .cloned()
+        .unwrap_or_default();
+    xhttp_options.remove("download-settings");
+    for key in ["path", "host", "headers", "reuse-settings"] {
+        if let Some(value) = get(download, key) {
+            xhttp_options.insert(key.into(), value.clone());
+        }
+    }
+    synthetic.insert("xhttp-opts".into(), Value::Mapping(xhttp_options));
+
+    let Some(nested) = stream_settings(&synthetic, kind, ech_dns_server, warnings) else {
+        return;
+    };
+    let Some(mut nested) = nested.as_object().cloned() else {
+        return;
+    };
+    if let Some(server) = get_str(&synthetic, "server").filter(|server| !server.is_empty()) {
+        nested.insert("address".to_owned(), JsonValue::String(server.to_owned()));
+    }
+    if let Some(port) = get(&synthetic, "port") {
+        nested.insert("port".to_owned(), yaml_to_json(port));
+    }
+    xhttp.insert("downloadSettings".to_owned(), JsonValue::Object(nested));
 }
 
 pub(crate) fn set_dialer_proxy(outbound: &mut Map<String, JsonValue>, dialer: &str) {
