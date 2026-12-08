@@ -6,7 +6,7 @@
 </h1>
 
 <h3 align="center">
-A Clash Verge fork based on <a href="https://github.com/tauri-apps/tauri">Tauri</a>, using
+A Clash Verge fork, using
 <a href="https://github.com/XTLS/Xray-core">Xray-core</a> as the runtime core.
 </h3>
 
