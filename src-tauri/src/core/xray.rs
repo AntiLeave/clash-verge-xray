@@ -28,7 +28,7 @@ use tauri_plugin_mihomo::Controller;
 static METADATA: LazyLock<ArcSwap<XrayMetadata>> = LazyLock::new(|| ArcSwap::from_pointee(XrayMetadata::default()));
 static CONFIG: LazyLock<RwLock<Option<serde_json::Value>>> = LazyLock::new(|| RwLock::new(None));
 static API_LISTEN: LazyLock<RwLock<Option<String>>> = LazyLock::new(|| RwLock::new(None));
-static PROBE_PORT: LazyLock<RwLock<u16>> = LazyLock::new(|| RwLock::new(0));
+static PROBE_PORTS: LazyLock<RwLock<Vec<u16>>> = LazyLock::new(|| RwLock::new(Vec::new()));
 static VERSION: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new(String::from("Xray")));
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 static LOGS: LazyLock<broadcast::Sender<String>> = LazyLock::new(|| broadcast::channel(512).0);
@@ -206,22 +206,29 @@ pub fn xray_binary_path() -> Option<PathBuf> {
     bundled_xray_path()
 }
 
-pub fn ensure_ports() -> (String, u16) {
+const PROBE_SLOT_COUNT: usize = 10;
+
+pub fn ensure_ports() -> (String, Vec<u16>) {
     if let Some(listen) = api_listen() {
-        let probe = *PROBE_PORT.read();
-        if probe != 0 {
-            return (listen, probe);
+        let probe_ports = PROBE_PORTS.read().clone();
+        if !probe_ports.is_empty() {
+            return (listen, probe_ports);
         }
     }
     let api_port = free_port();
-    let mut probe_port = free_port();
-    if probe_port == api_port {
-        probe_port = free_port();
+    let mut probe_ports = Vec::with_capacity(PROBE_SLOT_COUNT);
+    let mut attempts = 0;
+    while probe_ports.len() < PROBE_SLOT_COUNT && attempts < PROBE_SLOT_COUNT * 10 {
+        attempts += 1;
+        let port = free_port();
+        if port != api_port && !probe_ports.contains(&port) {
+            probe_ports.push(port);
+        }
     }
     let listen = format!("127.0.0.1:{api_port}");
     set_api_listen(listen.clone());
-    *PROBE_PORT.write() = probe_port;
-    (listen, probe_port)
+    *PROBE_PORTS.write() = probe_ports.clone();
+    (listen, probe_ports)
 }
 
 fn free_port() -> u16 {
@@ -243,10 +250,11 @@ pub async fn api_reachable() -> bool {
 }
 
 pub fn translation_options() -> TranslationOptions {
-    let (api_listen, probe_port) = ensure_ports();
+    let (api_listen, probe_ports) = ensure_ports();
     TranslationOptions {
         api_listen,
-        probe_port: Some(probe_port),
+        probe_port: probe_ports.first().copied(),
+        probe_ports,
         mixed_port_override: None,
         group_selections: Default::default(),
     }

@@ -15,7 +15,8 @@ use serde_yaml_ng::{Mapping, Value};
 
 pub use error::{Result, TranslationError};
 pub use model::{
-    GroupMeta, NodeMeta, ProviderMeta, RuleMeta, RuleProviderMeta, RuntimeMeta, SubscriptionInfo, TunMeta, XrayMetadata,
+    GroupMeta, NodeMeta, ProbeSlotMeta, ProviderMeta, RuleMeta, RuleProviderMeta, RuntimeMeta, SubscriptionInfo,
+    TunMeta, XrayMetadata,
 };
 pub use provider::ProviderStore;
 
@@ -25,6 +26,7 @@ use crate::util::{get_bool, get_mapping, get_sequence, get_str, get_u64};
 pub struct TranslationOptions {
     pub api_listen: String,
     pub probe_port: Option<u16>,
+    pub probe_ports: Vec<u16>,
     pub mixed_port_override: Option<u16>,
     pub group_selections: BTreeMap<String, String>,
 }
@@ -34,6 +36,7 @@ impl Default for TranslationOptions {
         Self {
             api_listen: "127.0.0.1:19090".to_owned(),
             probe_port: None,
+            probe_ports: Vec::new(),
             mixed_port_override: None,
             group_selections: BTreeMap::new(),
         }
@@ -89,14 +92,39 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
         &inbound_plan.tunnel_routes,
         &mut warnings,
     );
-    let probe_port = options.probe_port.unwrap_or(19091);
-    let probe_rule = json!({
-        "type": "field",
-        "inboundTag": ["probe"],
-        "balancerTag": "probe"
-    });
+    let probe_ports = if options.probe_ports.is_empty() {
+        vec![options.probe_port.unwrap_or(19091)]
+    } else {
+        options.probe_ports.clone()
+    };
+    let probe_slots = probe_ports
+        .iter()
+        .enumerate()
+        .map(|(index, port)| ProbeSlotMeta {
+            port: *port,
+            balancer: if index == 0 {
+                "probe".to_owned()
+            } else {
+                format!("probe:{index}")
+            },
+        })
+        .collect::<Vec<_>>();
     let probe_rule_index = usize::from(dns_plan.dns_outbound);
-    rules.insert(probe_rule_index.min(rules.len()), probe_rule);
+    for (index, slot) in probe_slots.iter().enumerate() {
+        let inbound_tag = if index == 0 {
+            "probe".to_owned()
+        } else {
+            format!("probe:{index}")
+        };
+        rules.insert(
+            (probe_rule_index + index).min(rules.len()),
+            json!({
+                "type": "field",
+                "inboundTag": [inbound_tag],
+                "balancerTag": slot.balancer
+            }),
+        );
+    }
 
     let mut xray_outbounds = vec![
         json!({ "tag": "block", "protocol": "blackhole" }),
@@ -109,14 +137,21 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
     xray_outbounds.extend(groups.relay_outbounds);
 
     let mut inbounds = inbound_plan.inbounds;
-    inbounds.push(json!({
-        "tag": "probe",
-        "listen": "127.0.0.1",
-        "port": probe_port,
-        "protocol": "socks",
-        "settings": { "auth": "noauth", "udp": false },
-        "sniffing": { "enabled": true, "destOverride": ["http", "tls"] }
-    }));
+    for (index, slot) in probe_slots.iter().enumerate() {
+        let tag = if index == 0 {
+            "probe".to_owned()
+        } else {
+            format!("probe:{index}")
+        };
+        inbounds.push(json!({
+            "tag": tag,
+            "listen": "127.0.0.1",
+            "port": slot.port,
+            "protocol": "socks",
+            "settings": { "auth": "noauth", "udp": false },
+            "sniffing": { "enabled": true, "destOverride": ["http", "tls"] }
+        }));
+    }
     if let Some(tun) = inbound::build_tun(config, ipv6, dns_plan.fake_ip) {
         inbounds.insert(0, tun);
     }
@@ -152,11 +187,13 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
     );
     routing.insert("rules".to_owned(), JsonValue::Array(rules));
     let mut balancers = groups.balancers;
-    balancers.push(json!({
-        "tag": "probe",
-        "selector": ["proxy:"],
-        "strategy": { "type": "random" }
-    }));
+    for slot in &probe_slots {
+        balancers.push(json!({
+            "tag": slot.balancer,
+            "selector": ["proxy:"],
+            "strategy": { "type": "random" }
+        }));
+    }
     routing.insert("balancers".to_owned(), JsonValue::Array(balancers));
     root.insert("routing".to_owned(), JsonValue::Object(routing));
     if let Some(observatory) = groups.observatory {
@@ -198,7 +235,8 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
         node_tags: groups.node_tags,
         group_tags: groups.group_tags,
         dialer_groups,
-        probe_port,
+        probe_slots,
+        probe_port: probe_ports[0],
         probe_balancer: "probe".to_owned(),
     };
 
@@ -472,6 +510,51 @@ proxies:
             xhttp.pointer("/xmux/cMaxReuseTimes").and_then(JsonValue::as_u64),
             Some(10)
         );
+    }
+
+    #[test]
+    fn probe_slots_create_isolated_inbounds_rules_and_balancers() {
+        let config: Mapping = serde_yaml_ng::from_str("{}").expect("test config should parse");
+        let options = TranslationOptions {
+            probe_ports: vec![19091, 19092],
+            ..Default::default()
+        };
+        let translation = translate(&config, &options, &ProviderStore::default()).expect("translation should succeed");
+        assert_eq!(translation.metadata.probe_slots.len(), 2);
+        assert_eq!(translation.metadata.probe_port, 19091);
+        let inbounds = translation
+            .config
+            .get("inbounds")
+            .and_then(JsonValue::as_array)
+            .expect("inbounds should exist");
+        assert!(
+            inbounds
+                .iter()
+                .any(|inbound| inbound.get("tag").and_then(JsonValue::as_str) == Some("probe"))
+        );
+        assert!(
+            inbounds
+                .iter()
+                .any(|inbound| inbound.get("tag").and_then(JsonValue::as_str) == Some("probe:1"))
+        );
+        let rules = translation
+            .config
+            .pointer("/routing/rules")
+            .and_then(JsonValue::as_array)
+            .expect("rules should exist");
+        assert_eq!(rules.iter().filter(|rule| rule.get("inboundTag").is_some()).count(), 2);
+        let balancers = translation
+            .config
+            .pointer("/routing/balancers")
+            .and_then(JsonValue::as_array)
+            .expect("balancers should exist");
+        for tag in ["probe", "probe:1"] {
+            assert!(
+                balancers
+                    .iter()
+                    .any(|balancer| balancer.get("tag").and_then(JsonValue::as_str) == Some(tag))
+            );
+        }
     }
 
     #[test]

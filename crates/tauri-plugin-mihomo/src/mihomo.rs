@@ -5,7 +5,7 @@ use std::{
 };
 
 use chrono::Utc;
-use clash_verge_xray_config::{GroupMeta, NodeMeta, XrayMetadata};
+use clash_verge_xray_config::{GroupMeta, NodeMeta, ProbeSlotMeta, XrayMetadata};
 use reqwest::{Client, Proxy as ReqwestProxy};
 use serde::Serialize;
 use serde_json::Value;
@@ -35,11 +35,18 @@ struct RuntimeState {
     down_total: u64,
 }
 
+#[derive(Default)]
+struct ProbeSlotPool {
+    generation: u64,
+    available: Vec<ProbeSlotMeta>,
+}
+
 pub struct Mihomo {
     controller: Option<Arc<dyn Controller>>,
     state: Arc<Mutex<RuntimeState>>,
     ws_tasks: Arc<Mutex<HashMap<WsConnectionId, JoinHandle<()>>>>,
-    probe_lock: Arc<tokio::sync::Mutex<()>>,
+    probe_pool: Arc<tokio::sync::Mutex<ProbeSlotPool>>,
+    probe_notify: Arc<tokio::sync::Notify>,
 }
 
 impl Mihomo {
@@ -48,7 +55,8 @@ impl Mihomo {
             controller,
             state: Arc::new(Mutex::new(RuntimeState::default())),
             ws_tasks: Arc::new(Mutex::new(HashMap::new())),
-            probe_lock: Arc::new(tokio::sync::Mutex::new(())),
+            probe_pool: Arc::new(tokio::sync::Mutex::new(ProbeSlotPool::default())),
+            probe_notify: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -73,6 +81,39 @@ impl Mihomo {
 
     pub fn dialer_groups(&self) -> BTreeSet<String> {
         self.metadata().dialer_groups.clone()
+    }
+
+    async fn acquire_probe_slot(&self) -> Result<(ProbeSlotMeta, u64)> {
+        let controller = Arc::clone(self.controller()?);
+        loop {
+            let notified = self.probe_notify.notified();
+            let mut pool = self.probe_pool.lock().await;
+            let generation = controller.generation();
+            if pool.generation != generation {
+                let metadata = controller.metadata();
+                pool.generation = generation;
+                pool.available = metadata.probe_slots.clone();
+                if pool.available.is_empty() {
+                    pool.available.push(ProbeSlotMeta {
+                        port: metadata.probe_port,
+                        balancer: metadata.probe_balancer.clone(),
+                    });
+                }
+            }
+            if let Some(slot) = pool.available.pop() {
+                return Ok((slot, generation));
+            }
+            drop(pool);
+            notified.await;
+        }
+    }
+
+    async fn release_probe_slot(&self, slot: ProbeSlotMeta, generation: u64) {
+        let mut pool = self.probe_pool.lock().await;
+        if pool.generation == generation {
+            pool.available.push(slot);
+        }
+        self.probe_notify.notify_one();
     }
 
     async fn ensure_fresh(&self) -> Result<()> {
@@ -208,7 +249,6 @@ impl Mihomo {
     async fn probe_node(&self, name: &str, test_url: &str, timeout_ms: u32) -> Result<u32> {
         let controller = Arc::clone(self.controller()?);
         let metadata = controller.metadata();
-        let _probe = self.probe_lock.lock().await;
         let target = resolve_effective_node(name, &metadata, &self.state())
             .ok_or_else(|| Error::FailedResponse(format!("proxy {name:?} is not selectable")))?;
         let target_tag = metadata
@@ -222,28 +262,16 @@ impl Mihomo {
             })
             .ok_or_else(|| Error::FailedResponse(format!("proxy {name:?} has no Xray outbound")))?;
 
-        run_xray_api(&controller, &["bo", "-b", &metadata.probe_balancer, &target_tag]).await?;
-        let proxy_url = format!("socks5h://127.0.0.1:{}", metadata.probe_port);
-        let client = Client::builder()
-            .proxy(ReqwestProxy::all(proxy_url)?)
-            .timeout(Duration::from_millis(u64::from(timeout_ms.max(1))))
-            .build()?;
-        let url = if test_url.trim().is_empty() {
-            "https://www.gstatic.com/generate_204"
-        } else {
-            test_url
-        };
-        let started = Instant::now();
-        let result = client.get(url).send().await;
-        let _ = run_xray_api(&controller, &["bo", "-r", "-b", &metadata.probe_balancer]).await;
-        let response = result?;
-        if !response.status().is_success() && !response.status().is_redirection() {
-            return Err(Error::FailedResponse(format!(
-                "proxy {name:?} returned HTTP {}",
-                response.status()
-            )));
+        let (slot, generation) = self.acquire_probe_slot().await?;
+        let outcome = async {
+            run_xray_api(&controller, &["bo", "-b", &slot.balancer, &target_tag]).await?;
+            let result = probe_http(slot.port, test_url, timeout_ms, name).await;
+            let _ = run_xray_api(&controller, &["bo", "-r", "-b", &slot.balancer]).await;
+            result
         }
-        let delay = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        .await;
+        self.release_probe_slot(slot, generation).await;
+        let delay = outcome?;
         self.record_delay(name, delay);
         Ok(delay)
     }
@@ -841,6 +869,58 @@ async fn traffic_snapshot(controller: &Arc<dyn Controller>, state: &Arc<Mutex<Ru
         down_total: down,
         ..Traffic::default()
     })
+}
+
+async fn probe_http(port: u16, test_url: &str, timeout_ms: u32, name: &str) -> Result<u32> {
+    let proxy_url = format!("socks5h://127.0.0.1:{port}");
+    let client = Client::builder().proxy(ReqwestProxy::all(proxy_url)?).build()?;
+    let url = if test_url.trim().is_empty() {
+        "https://www.gstatic.com/generate_204"
+    } else {
+        test_url
+    };
+    let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms.max(1)));
+    let mut samples = Vec::with_capacity(2);
+    for attempt in 0..2 {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let started = Instant::now();
+        let result = tokio::time::timeout(remaining, async {
+            let response = client.get(url).send().await?;
+            if !response.status().is_success() && !response.status().is_redirection() {
+                return Err(Error::FailedResponse(format!(
+                    "proxy {name:?} returned HTTP {}",
+                    response.status()
+                )));
+            }
+            response.bytes().await?;
+            Ok::<(), Error>(())
+        })
+        .await;
+        match result {
+            Ok(Ok(())) => {
+                samples.push(u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX));
+            }
+            Ok(Err(error)) if attempt == 0 => return Err(error),
+            Ok(Err(_)) => {}
+            Err(_) if attempt == 0 => {
+                return Err(Error::FailedResponse(format!("proxy {name:?} timed out")));
+            }
+            Err(_) => {}
+        }
+        if attempt == 0 {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if !remaining.is_zero() {
+                tokio::time::sleep(remaining.min(Duration::from_millis(100))).await;
+            }
+        }
+    }
+    samples
+        .into_iter()
+        .min()
+        .ok_or_else(|| Error::FailedResponse(format!("proxy {name:?} timed out")))
 }
 
 async fn run_xray_api(controller: &Arc<dyn Controller>, args: &[&str]) -> Result<String> {

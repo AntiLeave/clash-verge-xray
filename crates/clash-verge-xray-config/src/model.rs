@@ -17,8 +17,16 @@ pub struct XrayMetadata {
     pub group_tags: BTreeMap<String, String>,
     /// Groups referenced by `dialer-proxy`; selecting a member changes outbound tags.
     pub dialer_groups: std::collections::BTreeSet<String>,
+    pub probe_slots: Vec<ProbeSlotMeta>,
     pub probe_port: u16,
     pub probe_balancer: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeSlotMeta {
+    pub port: u16,
+    pub balancer: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

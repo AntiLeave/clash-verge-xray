@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &TranslationOptions {
             api_listen: "127.0.0.1:19090".to_owned(),
             probe_port: None,
+            probe_ports: Default::default(),
             mixed_port_override: None,
             group_selections: Default::default(),
         },
