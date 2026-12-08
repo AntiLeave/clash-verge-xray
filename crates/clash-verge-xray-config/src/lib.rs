@@ -67,7 +67,7 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
 
     let groups = group::build_groups(config, &entries, &outbounds, &mut warnings);
 
-    let dns_plan = dns::build_dns(config, ipv6, tun_enabled, &mut warnings);
+    let dns_plan = dns::build_dns(config, ipv6, tun_enabled, store, &mut warnings);
     let (inbound_plan, inbound_warnings) = inbound::build_inbounds(config, options.mixed_port_override);
     warnings.extend(inbound_warnings);
 
@@ -178,9 +178,7 @@ pub fn translate(config: &Mapping, options: &TranslationOptions, store: &Provide
 
     let mut rule_providers = BTreeMap::new();
     for name in routing::rule_provider_names(config) {
-        let payload_len = provider::rule_provider_payload(config, store, &name)
-            .map(|(_, payload)| payload.len())
-            .unwrap_or(0);
+        let payload_len = provider::rule_provider_payload(config, store, &name).map_or(0, |(_, payload)| payload.len());
         if let Some(meta) = provider::rule_provider_meta(config, store, &name, payload_len) {
             rule_providers.insert(name, meta);
         }
@@ -233,7 +231,272 @@ fn tun_meta(config: &Mapping) -> TunMeta {
             .unwrap_or(1500),
         dns_hijack: tun
             .and_then(|tun| get_sequence(tun, "dns-hijack"))
-            .map(|items| items.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect())
-            .unwrap_or_default(),
+            .map_or_default(|items| items.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn translate_yaml(yaml: &str) -> Translation {
+        let config: Mapping = serde_yaml_ng::from_str(yaml).expect("test config should parse");
+        translate(&config, &TranslationOptions::default(), &ProviderStore::default())
+            .expect("translation should succeed")
+    }
+
+    fn outbound<'a>(translation: &'a Translation, tag: &str) -> &'a JsonValue {
+        translation
+            .config
+            .get("outbounds")
+            .and_then(JsonValue::as_array)
+            .and_then(|outbounds| {
+                outbounds.iter().find(|outbound| {
+                    outbound
+                        .get("tag")
+                        .and_then(JsonValue::as_str)
+                        .is_some_and(|value| value == tag)
+                })
+            })
+            .expect("outbound should exist")
+    }
+
+    #[test]
+    fn vless_outbound_uses_the_flat_xray_format() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: node
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    flow: xtls-rprx-vision
+    encryption: none
+",
+        );
+        let settings = outbound(&translation, "proxy:node").get("settings").unwrap();
+        assert_eq!(settings.get("address").and_then(JsonValue::as_str), Some("example.com"));
+        assert_eq!(settings.get("port").and_then(JsonValue::as_u64), Some(443));
+        assert_eq!(
+            settings.get("id").and_then(JsonValue::as_str),
+            Some("11111111-1111-1111-1111-111111111111")
+        );
+        assert_eq!(
+            settings.get("flow").and_then(JsonValue::as_str),
+            Some("xtls-rprx-vision")
+        );
+        assert_eq!(settings.get("encryption").and_then(JsonValue::as_str), Some("none"));
+        assert!(settings.get("vnext").is_none());
+    }
+
+    #[test]
+    fn removed_h2_transport_skips_only_the_affected_proxy() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: h2-node
+    type: vmess
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    tls: true
+    network: h2
+    h2-opts:
+      path: /path
+  - name: ok-node
+    type: trojan
+    server: example.org
+    port: 443
+    password: secret
+",
+        );
+        assert!(
+            translation
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("removed \"h2\" transport"))
+        );
+        assert!(
+            translation
+                .config
+                .get("outbounds")
+                .and_then(JsonValue::as_array)
+                .is_some_and(|outbounds| outbounds
+                    .iter()
+                    .all(|outbound| { outbound.get("tag").and_then(JsonValue::as_str) != Some("proxy:h2-node") }))
+        );
+        assert_eq!(
+            outbound(&translation, "proxy:ok-node")
+                .get("protocol")
+                .and_then(JsonValue::as_str),
+            Some("trojan")
+        );
+    }
+
+    #[test]
+    fn tunnels_parse_combined_endpoints_and_network_arrays() {
+        let translation = translate_yaml(
+            r"
+tunnels:
+  - network: [tcp, udp]
+    address: 127.0.0.1:17890
+    target: '[::1]:53'
+    proxy: DIRECT
+",
+        );
+        let inbound = translation
+            .config
+            .get("inbounds")
+            .and_then(JsonValue::as_array)
+            .and_then(|inbounds| {
+                inbounds
+                    .iter()
+                    .find(|inbound| inbound.get("tag").and_then(JsonValue::as_str) == Some("tunnel:0"))
+            })
+            .expect("tunnel inbound should exist");
+        assert_eq!(inbound.get("listen").and_then(JsonValue::as_str), Some("127.0.0.1"));
+        assert_eq!(inbound.get("port").and_then(JsonValue::as_u64), Some(17890));
+        let settings = inbound.get("settings").unwrap();
+        assert_eq!(settings.get("network").and_then(JsonValue::as_str), Some("tcp,udp"));
+        assert_eq!(settings.get("address").and_then(JsonValue::as_str), Some("::1"));
+        assert_eq!(settings.get("port").and_then(JsonValue::as_u64), Some(53));
+    }
+
+    #[test]
+    fn groups_include_providers_and_apply_filters() {
+        let translation = translate_yaml(
+            r"
+proxy-providers:
+  provider:
+    type: inline
+    payload:
+      - name: node1
+        type: trojan
+        server: example.com
+        port: 443
+        password: secret
+      - name: node2
+        type: trojan
+        server: example.org
+        port: 443
+        password: secret
+proxy-groups:
+  - name: Proxy
+    type: select
+    include-all-providers: true
+    filter: ^node1$
+",
+        );
+        let balancer = translation
+            .config
+            .pointer("/routing/balancers")
+            .and_then(JsonValue::as_array)
+            .and_then(|balancers| {
+                balancers
+                    .iter()
+                    .find(|balancer| balancer.get("tag").and_then(JsonValue::as_str) == Some("group:Proxy"))
+            })
+            .expect("group balancer should exist");
+        assert_eq!(
+            balancer.pointer("/selector/0").and_then(JsonValue::as_str),
+            Some("proxy:node1")
+        );
+        assert_eq!(balancer.pointer("/selector/1"), None);
+    }
+
+    #[test]
+    fn empty_groups_resolve_to_the_direct_outbound() {
+        let translation = translate_yaml(
+            r"
+proxy-groups:
+  - name: Empty
+    type: select
+    include-all-providers: true
+rules:
+  - MATCH,Empty
+",
+        );
+        let rules = translation
+            .config
+            .pointer("/routing/rules")
+            .and_then(JsonValue::as_array)
+            .expect("routing rules should exist");
+        assert!(
+            rules
+                .iter()
+                .all(|rule| { rule.get("balancerTag").and_then(JsonValue::as_str) != Some("direct") })
+        );
+        assert!(
+            translation
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("group \"Empty\" has no usable members"))
+        );
+    }
+
+    #[test]
+    fn inbound_port_rules_map_to_local_port() {
+        let translation = translate_yaml(
+            r"
+mixed-port: 7890
+rules:
+  - IN-PORT,7890,DIRECT
+",
+        );
+        let rule = translation
+            .config
+            .pointer("/routing/rules")
+            .and_then(JsonValue::as_array)
+            .and_then(|rules| {
+                rules
+                    .iter()
+                    .find(|rule| rule.get("localPort").and_then(JsonValue::as_str) == Some("7890"))
+            })
+            .expect("IN-PORT rule should map to localPort");
+        assert_eq!(rule.get("outboundTag").and_then(JsonValue::as_str), Some("direct"));
+    }
+
+    #[test]
+    fn dns_uses_the_dns_ipv6_switch_and_expands_rule_set_policies() {
+        let translation = translate_yaml(
+            r"
+ipv6: false
+rule-providers:
+  cn:
+    type: inline
+    behavior: domain
+    payload:
+      - example.com
+dns:
+  enable: true
+  ipv6: true
+  nameserver:
+    - 8.8.8.8
+  nameserver-policy:
+    'rule-set:cn':
+      - https://doh.pub/dns-query
+",
+        );
+        assert_eq!(
+            translation
+                .config
+                .pointer("/dns/queryStrategy")
+                .and_then(JsonValue::as_str),
+            Some("UseIP")
+        );
+        let servers = translation
+            .config
+            .pointer("/dns/servers")
+            .and_then(JsonValue::as_array)
+            .unwrap();
+        let policy = servers
+            .iter()
+            .find(|server| server.get("address").and_then(JsonValue::as_str) == Some("https://doh.pub/dns-query"))
+            .expect("policy server should exist");
+        assert_eq!(
+            policy.pointer("/domains/0").and_then(JsonValue::as_str),
+            Some("domain:example.com")
+        );
     }
 }

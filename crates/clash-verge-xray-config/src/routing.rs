@@ -5,8 +5,58 @@ use serde_yaml_ng::{Mapping, Value};
 
 use crate::{
     provider::{ProviderStore, rule_provider_payload},
-    util::{get, get_mapping, get_str, normalize_domain_pattern, string_list},
+    util::{get, get_bool, get_mapping, get_str, get_u64, normalize_domain_pattern, string_list},
 };
+
+#[derive(Default)]
+struct InboundMatchers {
+    by_type: BTreeMap<String, Vec<String>>,
+    by_name: BTreeMap<String, String>,
+}
+
+impl InboundMatchers {
+    fn add(&mut self, kind: &str, name: &str, tag: &str) {
+        let tags = self.by_type.entry(kind.to_ascii_uppercase()).or_default();
+        if !tags.iter().any(|existing| existing == tag) {
+            tags.push(tag.to_owned());
+        }
+        self.by_name.entry(name.to_owned()).or_insert_with(|| tag.to_owned());
+    }
+}
+
+fn inbound_matchers(config: &Mapping) -> InboundMatchers {
+    let mut matchers = InboundMatchers::default();
+    if get_u64(config, "mixed-port").is_some_and(|port| port > 0) {
+        matchers.add("MIXED", "mixed", "mixed");
+        matchers.add("SOCKS", "mixed", "mixed");
+        matchers.add("HTTP", "mixed", "mixed");
+    }
+    if get_u64(config, "socks-port").is_some_and(|port| port > 0) {
+        matchers.add("SOCKS", "socks", "socks");
+    }
+    if get_u64(config, "port").is_some_and(|port| port > 0) {
+        matchers.add("HTTP", "http", "http");
+    }
+    if get_mapping(config, "tun").is_some_and(|tun| get_bool(tun, "enable").unwrap_or(false)) {
+        matchers.add("TUN", "tun", "tun");
+    }
+    if let Some(listeners) = get(config, "listeners").and_then(Value::as_sequence) {
+        for (index, listener) in listeners.iter().filter_map(Value::as_mapping).enumerate() {
+            let Some(kind) = get_str(listener, "type") else {
+                continue;
+            };
+            let name = get_str(listener, "name").unwrap_or(kind);
+            matchers.add(kind, name, &format!("listener:{index}:{name}"));
+        }
+    }
+    if let Some(tunnels) = get(config, "tunnels").and_then(Value::as_sequence) {
+        for index in 0..tunnels.len() {
+            matchers.add("TUNNEL", &format!("tunnel:{index}"), &format!("tunnel:{index}"));
+        }
+    }
+    matchers.add("PROBE", "probe", "probe");
+    matchers
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum RuleTarget {
@@ -30,7 +80,7 @@ impl TargetResolver<'_> {
                     return Some(RuleTarget::Outbound(tag.clone()));
                 }
                 if let Some(tag) = self.group_tags.get(target) {
-                    if self.relay_groups.contains(target) {
+                    if self.relay_groups.contains(target) || matches!(tag.as_str(), "direct" | "block") {
                         return Some(RuleTarget::Outbound(tag.clone()));
                     }
                     return Some(RuleTarget::Balancer(tag.clone()));
@@ -100,8 +150,18 @@ pub(crate) fn build_rules(
         return rules;
     };
 
+    let inbound_matchers = inbound_matchers(config);
     for rule in configured_rules.iter().filter_map(Value::as_str) {
-        append_clash_rule(rule, resolver, store, config, warnings, &mut rules, 0);
+        append_clash_rule(
+            rule,
+            resolver,
+            store,
+            config,
+            &inbound_matchers,
+            warnings,
+            &mut rules,
+            0,
+        );
     }
 
     rules.push(json!({
@@ -118,6 +178,7 @@ fn append_clash_rule(
     resolver: &TargetResolver<'_>,
     store: &ProviderStore,
     config: &Mapping,
+    inbound_matchers: &InboundMatchers,
     warnings: &mut Vec<String>,
     out: &mut Vec<JsonValue>,
     depth: usize,
@@ -157,6 +218,10 @@ fn append_clash_rule(
             warnings.push(format!("rule-set {provider:?} is unavailable or uses mrs; skipped"));
             return;
         };
+        if payload.is_empty() {
+            warnings.push(format!("rule-set {provider:?} has no usable rules; skipped"));
+            return;
+        }
         if behavior == "domain" {
             let domains = payload
                 .iter()
@@ -177,7 +242,16 @@ fn append_clash_rule(
                 } else {
                     format!("{payload_rule},{target}")
                 };
-                append_clash_rule(&nested, resolver, store, config, warnings, out, depth + 1);
+                append_clash_rule(
+                    &nested,
+                    resolver,
+                    store,
+                    config,
+                    inbound_matchers,
+                    warnings,
+                    out,
+                    depth + 1,
+                );
             }
         }
         return;
@@ -256,11 +330,30 @@ fn append_clash_rule(
         "PROCESS-NAME" | "PROCESS-PATH" => {
             object.insert("process".to_owned(), json!([payload]));
         }
-        "IN-USER" => {
-            object.insert("user".to_owned(), json!([payload]));
+        "IN-PORT" => {
+            object.insert("localPort".to_owned(), JsonValue::String(payload.to_owned()));
         }
-        "IN-NAME" | "IN-TYPE" => {
-            object.insert("inboundTag".to_owned(), json!([payload]));
+        "IN-TYPE" => {
+            let Some(tags) = inbound_matchers.by_type.get(&payload.to_ascii_uppercase()) else {
+                warnings.push(format!(
+                    "rule type IN-TYPE with value {payload:?} is not supported; skipped"
+                ));
+                return;
+            };
+            object.insert("inboundTag".to_owned(), json!(tags));
+        }
+        "IN-NAME" => {
+            let Some(tag) = inbound_matchers.by_name.get(payload) else {
+                warnings.push(format!(
+                    "rule type IN-NAME with value {payload:?} is not supported; skipped"
+                ));
+                return;
+            };
+            object.insert("inboundTag".to_owned(), json!([tag]));
+        }
+        "IN-USER" => {
+            warnings.push("rule type IN-USER is not supported; skipped".to_owned());
+            return;
         }
         other => {
             warnings.push(format!("rule type {other} is not supported by Xray routing; skipped"));
@@ -383,13 +476,12 @@ pub(crate) fn provider_rules(config: &Mapping) -> BTreeMap<String, Vec<String>> 
             let payload = provider
                 .get(Value::String("payload".to_owned()))
                 .and_then(Value::as_sequence)
-                .map(|items| {
+                .map_or_default(|items| {
                     items
                         .iter()
                         .filter_map(|item| item.as_str().map(ToOwned::to_owned))
                         .collect()
-                })
-                .unwrap_or_default();
+                });
             result.insert(name.to_owned(), payload);
         }
     }
@@ -397,15 +489,13 @@ pub(crate) fn provider_rules(config: &Mapping) -> BTreeMap<String, Vec<String>> 
 }
 
 pub(crate) fn rule_provider_names(config: &Mapping) -> Vec<String> {
-    get_mapping(config, "rule-providers")
-        .map(|providers| {
-            providers
-                .keys()
-                .filter_map(Value::as_str)
-                .map(ToOwned::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+    get_mapping(config, "rule-providers").map_or_default(|providers| {
+        providers
+            .keys()
+            .filter_map(Value::as_str)
+            .map(ToOwned::to_owned)
+            .collect()
+    })
 }
 
 pub(crate) fn string_sequence(value: Option<&Value>) -> Vec<String> {

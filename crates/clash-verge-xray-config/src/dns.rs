@@ -3,7 +3,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use serde_json::{Map, Value as JsonValue, json};
 use serde_yaml_ng::{Mapping, Value};
 
-use crate::util::{get, get_bool, get_mapping, get_str, normalize_domain_pattern, string_list, yaml_to_json};
+use crate::{
+    provider::{ProviderStore, rule_provider_payload},
+    util::{get, get_bool, get_mapping, get_str, normalize_domain_pattern, string_list, yaml_to_json},
+};
 
 pub(crate) struct DnsPlan {
     pub dns: Option<JsonValue>,
@@ -12,11 +15,39 @@ pub(crate) struct DnsPlan {
     pub dns_outbound: bool,
 }
 
-pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warnings: &mut Vec<String>) -> DnsPlan {
+pub(crate) fn build_dns(
+    config: &Mapping,
+    ipv6: bool,
+    tun_enabled: bool,
+    store: &ProviderStore,
+    warnings: &mut Vec<String>,
+) -> DnsPlan {
     let dns_config = get_mapping(config, "dns");
     let Some(dns_config) = dns_config else {
-        return default_dns(ipv6);
+        let mut plan = default_dns(ipv6);
+        if let Some(dns) = plan.dns.as_mut().and_then(JsonValue::as_object_mut) {
+            append_hosts(config, None, dns);
+        }
+        return plan;
     };
+    let ipv6 = get_bool(dns_config, "ipv6").unwrap_or(ipv6);
+
+    for key in [
+        "fallback-filter",
+        "proxy-server-nameserver",
+        "direct-nameserver",
+        "respect-rules",
+        "fake-ip-filter-mode",
+        "fake-ip-range6",
+        "listen",
+    ] {
+        if get(dns_config, key).is_some() {
+            warnings.push(format!("dns.{key} is not supported by the Xray translator; ignored"));
+        }
+    }
+    if get(dns_config, "fallback").is_some_and(|value| !string_list(Some(value)).is_empty()) {
+        warnings.push("dns.fallback is appended without Clash fallback filtering".to_owned());
+    }
 
     let enable = get_bool(dns_config, "enable").unwrap_or(tun_enabled);
     if !enable {
@@ -31,10 +62,8 @@ pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warning
     let fake_ip = get_str(dns_config, "enhanced-mode").is_some_and(|mode| mode.eq_ignore_ascii_case("fake-ip"));
 
     let mut servers = Vec::new();
-    let primary = get(dns_config, "nameserver")
-        .map(normalize_servers)
-        .unwrap_or_else(default_nameservers);
-    let fallback = get(dns_config, "fallback").map(normalize_servers).unwrap_or_default();
+    let primary = get(dns_config, "nameserver").map_or_else(default_nameservers, normalize_servers);
+    let fallback = get(dns_config, "fallback").map_or_default(normalize_servers);
 
     if fake_ip {
         if let Some(filter) = get(dns_config, "fake-ip-filter") {
@@ -42,13 +71,13 @@ pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warning
                 .into_iter()
                 .map(|pattern| normalize_domain_pattern(&pattern))
                 .collect::<Vec<_>>();
-            if !filters.is_empty() {
-                if let Some(server) = primary.first() {
-                    servers.push(json!({
-                        "address": server,
-                        "domains": filters
-                    }));
-                }
+            if !filters.is_empty()
+                && let Some(server) = primary.first()
+            {
+                servers.push(json!({
+                    "address": server,
+                    "domains": filters
+                }));
             }
         }
         servers.push(JsonValue::String("fakedns".to_owned()));
@@ -67,15 +96,10 @@ pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warning
 
     if let Some(policy) = get_mapping(dns_config, "nameserver-policy") {
         for (domains, value) in policy {
-            let domains = match domains {
-                Value::String(domain) => vec![normalize_domain_pattern(domain)],
-                Value::Sequence(domains) => domains
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(normalize_domain_pattern)
-                    .collect(),
-                _ => continue,
-            };
+            let domains = policy_domains(config, store, domains, warnings);
+            if domains.is_empty() {
+                continue;
+            }
             for server in normalize_servers(value) {
                 servers.push(json!({
                     "address": server,
@@ -91,27 +115,12 @@ pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warning
         "queryStrategy".to_owned(),
         JsonValue::String(if ipv6 { "UseIP" } else { "UseIPv4" }.to_owned()),
     );
-    let mut converted = Map::new();
-    for hosts in [get_mapping(dns_config, "hosts"), get_mapping(config, "hosts")]
-        .into_iter()
-        .flatten()
-    {
-        for (domain, value) in hosts {
-            let Some(domain) = domain.as_str() else {
-                continue;
-            };
-            converted.insert(domain.to_owned(), yaml_to_json(value));
-        }
-    }
-    if !converted.is_empty() {
-        dns.insert("hosts".to_owned(), JsonValue::Object(converted));
-    }
+    append_hosts(config, Some(dns_config), &mut dns);
     dns.insert("tag".to_owned(), JsonValue::String("dns".to_owned()));
 
     let fakedns = if fake_ip {
-        let ip_pool = get_str(dns_config, "fake-ip-range")
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| "198.18.0.0/16".to_owned());
+        let ip_pool =
+            get_str(dns_config, "fake-ip-range").map_or_else(|| "198.18.0.0/16".to_owned(), ToOwned::to_owned);
         let ip_pool = cidr_network(&ip_pool, warnings);
         if ipv6 {
             Some(json!([
@@ -130,6 +139,76 @@ pub(crate) fn build_dns(config: &Mapping, ipv6: bool, tun_enabled: bool, warning
         fakedns,
         fake_ip,
         dns_outbound: true,
+    }
+}
+
+fn append_hosts(config: &Mapping, dns_config: Option<&Mapping>, dns: &mut Map<String, JsonValue>) {
+    if dns_config.is_some_and(|dns| !get_bool(dns, "use-hosts").unwrap_or(true)) {
+        return;
+    }
+    let mut hosts = Map::new();
+    for mapping in [
+        dns_config.and_then(|dns| get_mapping(dns, "hosts")),
+        get_mapping(config, "hosts"),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        for (domain, value) in mapping {
+            let Some(domain) = domain.as_str() else {
+                continue;
+            };
+            hosts.insert(domain.to_owned(), yaml_to_json(value));
+        }
+    }
+    if !hosts.is_empty() {
+        dns.insert("hosts".to_owned(), JsonValue::Object(hosts));
+    }
+}
+
+fn policy_domains(config: &Mapping, store: &ProviderStore, domains: &Value, warnings: &mut Vec<String>) -> Vec<String> {
+    match domains {
+        Value::String(domain) => {
+            if let Some(name) = domain.strip_prefix("rule-set:") {
+                let Some((behavior, payload)) = rule_provider_payload(config, store, name) else {
+                    warnings.push(format!("nameserver-policy rule-set {name:?} is unavailable; skipped"));
+                    return Vec::new();
+                };
+                return payload
+                    .iter()
+                    .filter_map(|rule| {
+                        if behavior == "domain" {
+                            Some(normalize_domain_pattern(rule))
+                        } else {
+                            classical_domain_pattern(rule)
+                        }
+                    })
+                    .collect();
+            }
+            vec![normalize_domain_pattern(domain)]
+        }
+        Value::Sequence(domains) => domains
+            .iter()
+            .flat_map(|domain| policy_domains(config, store, domain, warnings))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn classical_domain_pattern(rule: &str) -> Option<String> {
+    let mut parts = rule.split(',').map(str::trim);
+    let kind = parts.next()?.to_ascii_uppercase();
+    let payload = parts.next()?;
+    if payload.is_empty() {
+        return None;
+    }
+    match kind.as_str() {
+        "DOMAIN" => Some(format!("full:{payload}")),
+        "DOMAIN-SUFFIX" => Some(format!("domain:{payload}")),
+        "DOMAIN-KEYWORD" => Some(format!("keyword:{payload}")),
+        "DOMAIN-REGEX" => Some(format!("regexp:{payload}")),
+        "GEOSITE" => Some(format!("geosite:{payload}")),
+        _ => None,
     }
 }
 

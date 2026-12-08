@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use regex::Regex;
 use serde_json::{Map, Value as JsonValue};
 use serde_yaml_ng::{Mapping, Value};
 
@@ -26,10 +27,17 @@ pub(crate) fn build_groups(
     outbounds: &[Outbound],
     warnings: &mut Vec<String>,
 ) -> GroupsPlan {
+    let usable_nodes = outbounds
+        .iter()
+        .map(|outbound| outbound.meta.name.clone())
+        .collect::<BTreeSet<_>>();
     let mut node_tags = BTreeMap::new();
     let mut node_types = BTreeMap::new();
     let mut provider_nodes = BTreeMap::<String, Vec<String>>::new();
     for entry in entries {
+        if !usable_nodes.contains(&entry.name) {
+            continue;
+        }
         node_tags.insert(entry.name.clone(), format!("proxy:{}", entry.name));
         node_types.insert(
             entry.name.clone(),
@@ -42,18 +50,21 @@ pub(crate) fn build_groups(
                 .push(entry.name.clone());
         }
     }
-    let all_nodes = entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>();
+    let all_nodes = entries
+        .iter()
+        .filter(|entry| usable_nodes.contains(&entry.name))
+        .map(|entry| entry.name.clone())
+        .collect::<Vec<_>>();
 
     let group_configs = get(config, "proxy-groups")
         .and_then(Value::as_sequence)
-        .map(|groups| {
+        .map_or_default(|groups| {
             groups
                 .iter()
                 .filter_map(Value::as_mapping)
                 .filter_map(|group| get_string(group, "name").map(|name| (name, group.clone())))
                 .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        });
     let mut group_names = group_configs
         .iter()
         .map(|(name, _)| name.clone())
@@ -120,7 +131,7 @@ pub(crate) fn build_groups(
     let mut probe_url = None;
 
     for group in &groups {
-        let kind = group_kinds.get(&group.name).map(String::as_str).unwrap_or("select");
+        let kind = group_kinds.get(&group.name).map_or("select", String::as_str);
         if kind == "relay" {
             if let Some(outbounds) = build_relay_outbounds(group, &outbound_by_name, warnings) {
                 relay_outbounds.extend(outbounds);
@@ -134,7 +145,6 @@ pub(crate) fn build_groups(
             &group.name,
             &members_by_group,
             &node_tags,
-            &group_tags,
             &group_names,
             &mut HashSet::new(),
             warnings,
@@ -208,6 +218,11 @@ fn resolve_members(
     if get_bool(group, "include-all-proxies").unwrap_or(false) {
         members.extend(all_nodes.iter().cloned());
     }
+    if get_bool(group, "include-all-providers").unwrap_or(false) {
+        for names in provider_nodes.values() {
+            members.extend(names.iter().cloned());
+        }
+    }
     if get_bool(group, "include-all").unwrap_or(false) {
         members.extend(all_nodes.iter().cloned());
         members.extend(group_names.iter().cloned());
@@ -223,16 +238,33 @@ fn resolve_members(
         .into_iter()
         .collect::<HashSet<_>>();
     members.retain(|name| !excluded_proxies.contains(name));
-    if get(group, "exclude-filter").is_some() {
-        warnings.push(format!(
-            "group {:?} uses exclude-filter, which is not supported; members were not filtered",
-            get_str(group, "name").unwrap_or_default()
-        ));
-    }
+    members.retain(|name| {
+        node_types.contains_key(name)
+            || group_names.contains(name)
+            || matches!(name.as_str(), "DIRECT" | "REJECT" | "REJECT-DROP")
+    });
+    apply_filters(group, &mut members, warnings);
     if kind == "relay" {
         members.retain(|name| node_types.contains_key(name));
     }
     deduplicate(members)
+}
+
+fn apply_filters(group: &Mapping, members: &mut Vec<String>, warnings: &mut Vec<String>) {
+    let name = get_str(group, "name").unwrap_or_default();
+    for (key, exclude) in [("filter", false), ("exclude-filter", true)] {
+        let Some(pattern) = get_str(group, key).filter(|pattern| !pattern.is_empty()) else {
+            continue;
+        };
+        let regex = match Regex::new(pattern) {
+            Ok(regex) => regex,
+            Err(error) => {
+                warnings.push(format!("group {name:?} has an invalid {key}: {error}; filter ignored"));
+                continue;
+            }
+        };
+        members.retain(|member| regex.is_match(member) != exclude);
+    }
 }
 
 fn deduplicate(values: Vec<String>) -> Vec<String> {
@@ -247,7 +279,6 @@ fn expand_leaf_tags(
     name: &str,
     members_by_group: &BTreeMap<String, Vec<String>>,
     node_tags: &BTreeMap<String, String>,
-    group_tags: &BTreeMap<String, String>,
     group_names: &BTreeSet<String>,
     visiting: &mut HashSet<String>,
     warnings: &mut Vec<String>,
@@ -275,7 +306,6 @@ fn expand_leaf_tags(
                 member,
                 members_by_group,
                 node_tags,
-                group_tags,
                 group_names,
                 visiting,
                 warnings,
@@ -283,11 +313,6 @@ fn expand_leaf_tags(
         }
     }
     visiting.remove(name);
-    if let Some(tag) = group_tags.get(name)
-        && tags.is_empty()
-    {
-        tags.push(tag.clone());
-    }
     deduplicate(tags)
 }
 

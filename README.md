@@ -49,8 +49,14 @@ does not install, start, stop or remove the upstream Windows service.
 - TUN mode requires starting Clash Verge Xray as administrator. The upstream
   Windows service is not used, and service mode is unavailable.
 - Xray-native protocols are supported: VLESS, VMess, Trojan, Shadowsocks,
-  SOCKS, HTTP, WireGuard and Hysteria2. TUIC, SSH, Snell and `mrs` rule-provider
-  files are not supported and are skipped with a warning.
+  SOCKS, HTTP, WireGuard and Hysteria2. TUIC, SSH, Snell and `mrs`
+  rule-provider files are not supported and are skipped with a warning.
+  MASQUE profiles are skipped because their Clash key material is not accepted
+  by Xray's WARP MASQUE transport.
+- The removed HTTP, H2 and QUIC transports are skipped with a warning;
+  WebSocket, gRPC, XHTTP, HTTPUpgrade and mKCP are translated.
+- Xray no longer supports `allowInsecure`, so nodes that rely on
+  `skip-cert-verify` need a valid certificate.
 - Xray does not expose a Clash-compatible live connection list, so the
   connections page is empty. Traffic and logs remain available.
 - The application update endpoint is disabled. Core updates use the official

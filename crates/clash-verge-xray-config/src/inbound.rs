@@ -71,9 +71,7 @@ pub(crate) fn build_inbounds(config: &Mapping, mixed_port_override: Option<u16>)
             let Some(kind) = get_str(listener, "type") else {
                 continue;
             };
-            let listen = get_str(listener, "listen")
-                .map(ToOwned::to_owned)
-                .unwrap_or_else(|| listen.clone());
+            let listen = get_str(listener, "listen").map_or_else(|| listen.clone(), ToOwned::to_owned);
             let tag = format!("listener:{index}:{name}");
             match kind.to_ascii_lowercase().as_str() {
                 "mixed" => plan
@@ -93,24 +91,36 @@ pub(crate) fn build_inbounds(config: &Mapping, mixed_port_override: Option<u16>)
     if let Some(tunnels) = get(config, "tunnels").and_then(Value::as_sequence) {
         for (index, tunnel) in tunnels.iter().filter_map(Value::as_mapping).enumerate() {
             let Some(address) = get_str(tunnel, "address") else {
+                warnings.push(format!("tunnel {index} has no address; skipped"));
                 continue;
             };
-            let Some(port) = get_u64(tunnel, "port").and_then(|port| u16::try_from(port).ok()) else {
+            let (listen, embedded_port) = split_endpoint(address);
+            let port = get_u64(tunnel, "port")
+                .and_then(|port| u16::try_from(port).ok())
+                .or(embedded_port);
+            let Some(port) = port else {
+                warnings.push(format!("tunnel {address:?} has no valid port; skipped"));
                 continue;
             };
             let target = get_str(tunnel, "target").unwrap_or("");
             let proxy = get_str(tunnel, "proxy").unwrap_or("DIRECT");
-            let network = get_str(tunnel, "network").unwrap_or("tcp");
+            let network = tunnel_network(get(tunnel, "network"));
+            let (target_host, target_port) = split_endpoint(target);
+            if target_host.is_empty() {
+                warnings.push(format!("tunnel {address:?} has no target; skipped"));
+                continue;
+            }
+            let target_port = target_port.unwrap_or(port);
             let tag = format!("tunnel:{index}");
             plan.inbounds.push(json!({
                 "tag": tag,
-                "listen": address,
+                "listen": listen,
                 "port": port,
                 "protocol": "dokodemo-door",
                 "settings": {
                     "network": network,
-                    "address": target.rsplit_once(':').map_or(target, |(host, _)| host),
-                    "port": target.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).unwrap_or(port)
+                    "address": target_host,
+                    "port": target_port
                 }
             }));
             plan.tunnel_routes.push((tag, proxy.to_owned()));
@@ -118,6 +128,40 @@ pub(crate) fn build_inbounds(config: &Mapping, mixed_port_override: Option<u16>)
     }
 
     (plan, warnings)
+}
+
+fn split_endpoint(value: &str) -> (String, Option<u16>) {
+    let value = value.trim();
+    if let Some(rest) = value.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        let host = rest[..end].to_owned();
+        let port = rest[end + 1..].strip_prefix(':').and_then(|port| port.parse().ok());
+        return (host, port);
+    }
+    if value.matches(':').count() == 1
+        && let Some((host, port)) = value.split_once(':')
+    {
+        return (host.to_owned(), port.parse().ok());
+    }
+    (value.to_owned(), None)
+}
+
+fn tunnel_network(value: Option<&Value>) -> String {
+    let mut networks = Vec::new();
+    for item in string_list(value) {
+        for part in item.split([',', '+']) {
+            let part = part.trim().to_ascii_lowercase();
+            if matches!(part.as_str(), "tcp" | "udp") && !networks.contains(&part) {
+                networks.push(part);
+            }
+        }
+    }
+    if networks.is_empty() {
+        "tcp".to_owned()
+    } else {
+        networks.join(",")
+    }
 }
 
 pub(crate) fn build_tun(config: &Mapping, ipv6: bool, fake_ip: bool) -> Option<JsonValue> {
@@ -335,10 +379,11 @@ fn dns_bootstrap_servers(dns: Option<&Mapping>) -> Vec<String> {
         for key in ["default-nameserver", "nameserver"] {
             if let Some(values) = get(dns, key) {
                 for value in string_list(Some(values)) {
-                    if let Some(ip) = value.split(['#', ':']).next().filter(|ip| !ip.is_empty()) {
-                        if ip.parse::<std::net::IpAddr>().is_ok() && !servers.iter().any(|server| server == ip) {
-                            servers.push(ip.to_owned());
-                        }
+                    if let Some(ip) = value.split(['#', ':']).next().filter(|ip| !ip.is_empty())
+                        && ip.parse::<std::net::IpAddr>().is_ok()
+                        && !servers.iter().any(|server| server == ip)
+                    {
+                        servers.push(ip.to_owned());
                     }
                 }
             }

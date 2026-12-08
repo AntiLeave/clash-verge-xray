@@ -253,7 +253,16 @@ type ClientFingerprint =
   | '360'
   | 'qq'
   | 'random'
-type NetworkType = 'ws' | 'http' | 'h2' | 'grpc' | 'tcp' | 'xhttp'
+type NetworkType =
+  | 'ws'
+  | 'http'
+  | 'h2'
+  | 'grpc'
+  | 'tcp'
+  | 'xhttp'
+  | 'splithttp'
+  | 'httpupgrade'
+  | 'kcp'
 type CipherType =
   | 'none'
   | 'auto'

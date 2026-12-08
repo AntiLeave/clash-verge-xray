@@ -138,11 +138,7 @@ pub(crate) fn rule_provider_meta(
             "mrs" => "MrsRule".to_owned(),
             _ => "YamlRule".to_owned(),
         },
-        provider_type: if provider_type.eq_ignore_ascii_case("file") {
-            "Rule".to_owned()
-        } else {
-            "Rule".to_owned()
-        },
+        provider_type: "Rule".to_owned(),
         vehicle_type: vehicle_type(Some(provider_type)),
         rule_count: u32::try_from(payload_len.max(stored)).unwrap_or(u32::MAX),
         updated_at: String::new(),

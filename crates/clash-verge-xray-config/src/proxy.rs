@@ -1,5 +1,5 @@
 use serde_json::{Map, Value as JsonValue, json};
-use serde_yaml_ng::Mapping;
+use serde_yaml_ng::{Mapping, Value};
 
 use crate::{
     model::NodeMeta,
@@ -32,7 +32,7 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
         return None;
     }
 
-    let mut stream = stream_settings(proxy, &kind, warnings);
+    let mut stream = stream_settings(proxy, &kind, warnings)?;
     let (protocol, settings) = match kind.as_str() {
         "vless" => {
             let uuid = get_string(proxy, "uuid").unwrap_or_default();
@@ -40,25 +40,18 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
                 warnings.push(format!("VLESS proxy {:?} has no uuid; skipped", entry.name));
                 return None;
             }
-            let mut user = Map::new();
-            user.insert("id".to_owned(), JsonValue::String(uuid));
-            user.insert(
+            let mut settings = Map::new();
+            settings.insert("address".to_owned(), JsonValue::String(server));
+            settings.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
+            settings.insert("id".to_owned(), JsonValue::String(uuid));
+            settings.insert(
                 "encryption".to_owned(),
                 JsonValue::String(get_string(proxy, "encryption").unwrap_or_else(|| "none".to_owned())),
             );
             if let Some(flow) = get_str(proxy, "flow").filter(|flow| !flow.is_empty()) {
-                user.insert("flow".to_owned(), JsonValue::String(flow.to_owned()));
+                settings.insert("flow".to_owned(), JsonValue::String(flow.to_owned()));
             }
-            (
-                "vless",
-                json!({
-                    "vnext": [{
-                        "address": server,
-                        "port": port.unwrap_or(0),
-                        "users": [user]
-                    }]
-                }),
-            )
+            ("vless", JsonValue::Object(settings))
         }
         "vmess" => {
             let uuid = get_string(proxy, "uuid").unwrap_or_default();
@@ -66,72 +59,82 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
                 warnings.push(format!("VMess proxy {:?} has no uuid; skipped", entry.name));
                 return None;
             }
-            let alter_id = get_u64(proxy, "alterId").unwrap_or(0);
-            let security = get_string(proxy, "cipher").unwrap_or_else(|| "auto".to_owned());
-            (
-                "vmess",
-                json!({
-                    "vnext": [{
-                        "address": server,
-                        "port": port.unwrap_or(0),
-                        "users": [{
-                            "id": uuid,
-                            "alterId": alter_id,
-                            "security": security
-                        }]
-                    }]
-                }),
-            )
+            let mut settings = Map::new();
+            settings.insert("address".to_owned(), JsonValue::String(server));
+            settings.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
+            settings.insert("id".to_owned(), JsonValue::String(uuid));
+            settings.insert(
+                "security".to_owned(),
+                JsonValue::String(get_string(proxy, "cipher").unwrap_or_else(|| "auto".to_owned())),
+            );
+            ("vmess", JsonValue::Object(settings))
         }
         "trojan" => {
             let password = get_string(proxy, "password").unwrap_or_default();
-            (
-                "trojan",
-                json!({
-                    "servers": [{
-                        "address": server,
-                        "port": port.unwrap_or(0),
-                        "password": password
-                    }]
-                }),
-            )
+            if password.is_empty() {
+                warnings.push(format!("Trojan proxy {:?} has no password; skipped", entry.name));
+                return None;
+            }
+            let mut settings = Map::new();
+            settings.insert("address".to_owned(), JsonValue::String(server));
+            settings.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
+            settings.insert("password".to_owned(), JsonValue::String(password));
+            ("trojan", JsonValue::Object(settings))
         }
         "ss" | "shadowsocks" => {
+            if get(proxy, "plugin").is_some() {
+                warnings.push(format!(
+                    "Shadowsocks proxy {:?} uses a plugin, which Xray does not support; skipped",
+                    entry.name
+                ));
+                return None;
+            }
             let method = get_string(proxy, "cipher").unwrap_or_default();
             let password = get_string(proxy, "password").unwrap_or_default();
-            (
-                "shadowsocks",
-                json!({
-                    "servers": [{
-                        "address": server,
-                        "port": port.unwrap_or(0),
-                        "method": method,
-                        "password": password
-                    }]
-                }),
-            )
+            if method.is_empty() || password.is_empty() {
+                warnings.push(format!(
+                    "Shadowsocks proxy {:?} has no cipher or password; skipped",
+                    entry.name
+                ));
+                return None;
+            }
+            let mut settings = Map::new();
+            settings.insert("address".to_owned(), JsonValue::String(server));
+            settings.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
+            settings.insert("method".to_owned(), JsonValue::String(method));
+            settings.insert("password".to_owned(), JsonValue::String(password));
+            ("shadowsocks", JsonValue::Object(settings))
         }
         "socks" | "socks5" => {
-            let mut server_object = Map::new();
-            server_object.insert("address".to_owned(), JsonValue::String(server));
-            server_object.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
+            let mut settings = Map::new();
+            settings.insert("address".to_owned(), JsonValue::String(server));
+            settings.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
             if let (Some(username), Some(password)) = (get_str(proxy, "username"), get_str(proxy, "password")) {
-                server_object.insert("users".to_owned(), json!([{ "user": username, "pass": password }]));
+                settings.insert("user".to_owned(), JsonValue::String(username.to_owned()));
+                settings.insert("pass".to_owned(), JsonValue::String(password.to_owned()));
             }
-            ("socks", json!({ "servers": [server_object] }))
+            ("socks", JsonValue::Object(settings))
         }
         "http" | "https" => {
-            let mut server_object = Map::new();
-            server_object.insert("address".to_owned(), JsonValue::String(server));
-            server_object.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
+            let mut settings = Map::new();
+            settings.insert("address".to_owned(), JsonValue::String(server));
+            settings.insert("port".to_owned(), JsonValue::Number(port.unwrap_or(0).into()));
             if let (Some(username), Some(password)) = (get_str(proxy, "username"), get_str(proxy, "password")) {
-                server_object.insert("users".to_owned(), json!([{ "user": username, "pass": password }]));
+                settings.insert("user".to_owned(), JsonValue::String(username.to_owned()));
+                settings.insert("pass".to_owned(), JsonValue::String(password.to_owned()));
             }
-            ("http", json!({ "servers": [server_object] }))
+            ("http", JsonValue::Object(settings))
         }
         "wireguard" => {
             let private_key = get_string(proxy, "private-key").unwrap_or_default();
             let public_key = get_string(proxy, "public-key").unwrap_or_default();
+            if private_key.is_empty() || public_key.is_empty() {
+                warnings.push(format!(
+                    "WireGuard proxy {:?} has no private/public key; skipped",
+                    entry.name
+                ));
+                return None;
+            }
             let mut addresses = Vec::new();
             if let Some(ip) = get_str(proxy, "ip").filter(|ip| !ip.is_empty()) {
                 addresses.push(if ip.contains('/') {
@@ -149,24 +152,67 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
             }
             let keep_alive = get_u64(proxy, "persistent-keepalive").unwrap_or(0);
             let mtu = get_u64(proxy, "mtu").unwrap_or(1420);
-            (
-                "wireguard",
-                json!({
-                    "secretKey": private_key,
-                    "address": addresses,
-                    "peers": [{
-                        "publicKey": public_key,
-                        "endpoint": format!("{server}:{}", port.unwrap_or(0)),
-                        "allowedIPs": ["0.0.0.0/0", "::/0"],
-                        "keepAlive": keep_alive
-                    }],
-                    "mtu": mtu,
-                    "workers": 2
-                }),
-            )
+            let allowed_ips = string_list(get(proxy, "allowed-ips"));
+            let allowed_ips = if allowed_ips.is_empty() {
+                json!(["0.0.0.0/0", "::/0"])
+            } else {
+                json!(allowed_ips)
+            };
+            let mut peer = Map::new();
+            peer.insert("publicKey".to_owned(), JsonValue::String(public_key));
+            peer.insert(
+                "endpoint".to_owned(),
+                JsonValue::String(format_endpoint(&server, port.unwrap_or(0))),
+            );
+            peer.insert("allowedIPs".to_owned(), allowed_ips);
+            peer.insert("keepAlive".to_owned(), JsonValue::Number(keep_alive.into()));
+            if let Some(pre_shared_key) = get_str(proxy, "pre-shared-key").filter(|key| !key.is_empty()) {
+                peer.insert("preSharedKey".to_owned(), JsonValue::String(pre_shared_key.to_owned()));
+            }
+            let mut settings = Map::new();
+            settings.insert("secretKey".to_owned(), JsonValue::String(private_key));
+            settings.insert("address".to_owned(), json!(addresses));
+            settings.insert("peers".to_owned(), JsonValue::Array(vec![JsonValue::Object(peer)]));
+            settings.insert("mtu".to_owned(), JsonValue::Number(mtu.into()));
+            if let Some(reserved) = get(proxy, "reserved")
+                .and_then(|value| value.as_sequence())
+                .and_then(|values| {
+                    values
+                        .iter()
+                        .map(Value::as_u64)
+                        .map(|value| u8::try_from(value?).ok())
+                        .collect::<Option<Vec<_>>>()
+                })
+            {
+                if reserved.len() == 3 {
+                    settings.insert("reserved".to_owned(), JsonValue::String(base64_encode(&reserved)));
+                } else {
+                    warnings.push(format!(
+                        "WireGuard proxy {:?} has an invalid reserved value; skipped",
+                        entry.name
+                    ));
+                    return None;
+                }
+            }
+            let dns = string_list(get(proxy, "dns"));
+            if !dns.is_empty() {
+                settings.insert("remoteDNS".to_owned(), json!(dns));
+            }
+            ("wireguard", JsonValue::Object(settings))
         }
         "hysteria2" | "hy2" => {
+            if get_str(proxy, "obfs").is_some_and(|obfs| !obfs.is_empty()) {
+                warnings.push(format!(
+                    "Hysteria2 proxy {:?} uses obfs, which Xray does not support; skipped",
+                    entry.name
+                ));
+                return None;
+            }
             let password = get_string(proxy, "password").unwrap_or_default();
+            if password.is_empty() {
+                warnings.push(format!("Hysteria2 proxy {:?} has no password; skipped", entry.name));
+                return None;
+            }
             if let Some(object) = stream.as_object_mut() {
                 object.insert("network".to_owned(), JsonValue::String("hysteria".to_owned()));
                 object.insert(
@@ -185,6 +231,13 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
                     "port": port.unwrap_or(0)
                 }),
             )
+        }
+        "masque" => {
+            warnings.push(format!(
+                "MASQUE proxy {:?} uses key material that Xray cannot consume; skipped",
+                entry.name
+            ));
+            return None;
         }
         "direct" => ("freedom", json!({})),
         "reject" => ("blackhole", json!({})),
@@ -224,82 +277,100 @@ pub(crate) fn build_outbound(entry: &ProxyEntry, warnings: &mut Vec<String>) -> 
     })
 }
 
-fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> JsonValue {
+#[allow(clippy::cognitive_complexity)]
+fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> Option<JsonValue> {
     let mut stream = Map::new();
     let network = get_str(proxy, "network").unwrap_or("tcp").to_ascii_lowercase();
     match network.as_str() {
         "ws" => {
-            stream.insert("network".to_owned(), JsonValue::String("ws".to_owned()));
-            let mut ws = Map::new();
-            if let Some(options) = get_mapping(proxy, "ws-opts") {
-                if let Some(path) = get_str(options, "path") {
-                    ws.insert("path".to_owned(), JsonValue::String(path.to_owned()));
-                }
-                if let Some(headers) = get_mapping(options, "headers") {
-                    ws.insert("headers".to_owned(), mapping_to_json(headers));
-                }
+            let options = get_mapping(proxy, "ws-opts");
+            if options.is_some_and(|options| get_bool(options, "v2ray-http-upgrade").unwrap_or(false)) {
+                append_httpupgrade(&mut stream, options);
             } else {
-                if let Some(path) = get_str(proxy, "ws-path") {
-                    ws.insert("path".to_owned(), JsonValue::String(path.to_owned()));
-                }
-                if let Some(headers) = get_mapping(proxy, "ws-headers") {
-                    ws.insert("headers".to_owned(), mapping_to_json(headers));
-                }
+                append_websocket(&mut stream, proxy, options);
             }
-            if !ws.is_empty() {
-                stream.insert("wsSettings".to_owned(), JsonValue::Object(ws));
-            }
+        }
+        "httpupgrade" => {
+            append_httpupgrade(
+                &mut stream,
+                get_mapping(proxy, "httpupgrade-opts").or_else(|| get_mapping(proxy, "ws-opts")),
+            );
         }
         "grpc" => {
             stream.insert("network".to_owned(), JsonValue::String("grpc".to_owned()));
             let mut grpc = Map::new();
-            if let Some(name) =
-                get_mapping(proxy, "grpc-opts").and_then(|options| get_str(options, "grpc-service-name"))
-            {
-                grpc.insert("serviceName".to_owned(), JsonValue::String(name.to_owned()));
+            if let Some(options) = get_mapping(proxy, "grpc-opts") {
+                if let Some(name) = get_str(options, "grpc-service-name") {
+                    grpc.insert("serviceName".to_owned(), JsonValue::String(name.to_owned()));
+                }
+                if let Some(authority) = get_str(options, "authority") {
+                    grpc.insert("authority".to_owned(), JsonValue::String(authority.to_owned()));
+                }
+                if get_str(options, "grpc-mode").is_some_and(|mode| mode.eq_ignore_ascii_case("multi")) {
+                    grpc.insert("multiMode".to_owned(), JsonValue::Bool(true));
+                }
             }
             stream.insert("grpcSettings".to_owned(), JsonValue::Object(grpc));
         }
-        "h2" => {
-            stream.insert("network".to_owned(), JsonValue::String("h2".to_owned()));
-            let mut http = Map::new();
-            if let Some(options) = get_mapping(proxy, "h2-opts") {
-                if let Some(path) = get_str(options, "path") {
-                    http.insert("path".to_owned(), JsonValue::String(path.to_owned()));
-                }
-                let hosts = string_list(get(options, "host"));
-                if !hosts.is_empty() {
-                    http.insert("host".to_owned(), json!(hosts));
-                }
-            }
-            stream.insert("httpSettings".to_owned(), JsonValue::Object(http));
-        }
-        "http" => {
-            stream.insert("network".to_owned(), JsonValue::String("tcp".to_owned()));
+        "h2" | "http" | "quic" => {
             warnings.push(format!(
-                "proxy {:?} uses HTTP/1.1 transport; mapped to raw TCP without header obfuscation",
-                get_str(proxy, "name").unwrap_or_default()
+                "proxy {:?} uses the removed {:?} transport and was skipped",
+                get_str(proxy, "name").unwrap_or_default(),
+                network
             ));
+            return None;
         }
-        "xhttp" => {
+        "xhttp" | "splithttp" => {
             stream.insert("network".to_owned(), JsonValue::String("xhttp".to_owned()));
-            if let Some(options) = get_mapping(proxy, "xhttp-opts") {
+            if let Some(options) = get_mapping(proxy, "xhttp-opts").or_else(|| get_mapping(proxy, "splithttp-opts")) {
                 let mut xhttp = Map::new();
-                for (source, target) in [("path", "path"), ("host", "host"), ("mode", "mode")] {
+                for (source, target) in [("path", "path"), ("host", "host"), ("mode", "mode"), ("extra", "extra")] {
                     if let Some(value) = get(options, source) {
                         xhttp.insert(target.to_owned(), yaml_to_json(value));
                     }
+                }
+                if let Some(headers) = get_mapping(options, "headers") {
+                    xhttp.insert("headers".to_owned(), mapping_to_json(headers));
                 }
                 if !xhttp.is_empty() {
                     stream.insert("xhttpSettings".to_owned(), JsonValue::Object(xhttp));
                 }
             }
         }
-        _ => {}
+        "kcp" => {
+            stream.insert("network".to_owned(), JsonValue::String("mkcp".to_owned()));
+            if let Some(options) = get_mapping(proxy, "kcp-opts") {
+                let mut kcp = Map::new();
+                for (source, target) in [
+                    ("mtu", "mtu"),
+                    ("tti", "tti"),
+                    ("uplink-capacity", "uplinkCapacity"),
+                    ("downlink-capacity", "downlinkCapacity"),
+                    ("cwnd-multiplier", "cwndMultiplier"),
+                    ("max-sending-window", "maxSendingWindow"),
+                    ("seed", "seed"),
+                ] {
+                    if let Some(value) = get(options, source) {
+                        kcp.insert(target.to_owned(), yaml_to_json(value));
+                    }
+                }
+                if !kcp.is_empty() {
+                    stream.insert("kcpSettings".to_owned(), JsonValue::Object(kcp));
+                }
+            }
+        }
+        "tcp" | "raw" => {}
+        other => {
+            warnings.push(format!(
+                "proxy {:?} uses unsupported transport {other:?} and was skipped",
+                get_str(proxy, "name").unwrap_or_default()
+            ));
+            return None;
+        }
     }
 
     let reality = get_mapping(proxy, "reality-opts");
-    let tls = get_bool(proxy, "tls").unwrap_or(kind == "trojan" || kind == "hysteria2");
+    let tls = get_bool(proxy, "tls").unwrap_or(matches!(kind, "trojan" | "hysteria2" | "https"));
     if let Some(reality_options) = reality {
         stream.insert("security".to_owned(), JsonValue::String("reality".to_owned()));
         let mut settings = Map::new();
@@ -360,5 +431,108 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> J
         stream.insert("sockopt".to_owned(), JsonValue::Object(sockopt));
     }
 
-    JsonValue::Object(stream)
+    Some(JsonValue::Object(stream))
+}
+
+fn append_websocket(stream: &mut Map<String, JsonValue>, proxy: &Mapping, options: Option<&Mapping>) {
+    stream.insert("network".to_owned(), JsonValue::String("ws".to_owned()));
+    let mut ws = Map::new();
+    let path = options
+        .and_then(|options| get_str(options, "path"))
+        .or_else(|| get_str(proxy, "ws-path"));
+    if let Some(path) = path {
+        let max_early_data = options
+            .and_then(|options| get_u64(options, "max-early-data"))
+            .filter(|value| *value > 0);
+        let path = match max_early_data {
+            Some(max_early_data) => {
+                let separator = if path.contains('?') { '&' } else { '?' };
+                format!("{path}{separator}ed={max_early_data}")
+            }
+            None => path.to_owned(),
+        };
+        ws.insert("path".to_owned(), JsonValue::String(path));
+    }
+    if let Some(headers) = options
+        .and_then(|options| get_mapping(options, "headers"))
+        .or_else(|| get_mapping(proxy, "ws-headers"))
+    {
+        ws.insert("headers".to_owned(), mapping_to_json(headers));
+    }
+    if let Some(heartbeat) = options
+        .and_then(|options| get_u64(options, "heartbeat-period"))
+        .filter(|value| *value > 0)
+    {
+        ws.insert("heartbeatPeriod".to_owned(), JsonValue::Number(heartbeat.into()));
+    }
+    if !ws.is_empty() {
+        stream.insert("wsSettings".to_owned(), JsonValue::Object(ws));
+    }
+}
+
+fn format_endpoint(host: &str, port: u16) -> String {
+    if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::new();
+    for chunk in bytes.chunks(3) {
+        let value = (u32::from(chunk[0]) << 16)
+            | (chunk.get(1).copied().map_or(0, |byte| u32::from(byte) << 8))
+            | chunk.get(2).copied().map_or(0, u32::from);
+        encoded.push(ALPHABET[((value >> 18) & 0x3f) as usize] as char);
+        encoded.push(ALPHABET[((value >> 12) & 0x3f) as usize] as char);
+        encoded.push(if chunk.len() > 1 {
+            ALPHABET[((value >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        encoded.push(if chunk.len() > 2 {
+            ALPHABET[(value & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    encoded
+}
+
+fn append_httpupgrade(stream: &mut Map<String, JsonValue>, options: Option<&Mapping>) {
+    stream.insert("network".to_owned(), JsonValue::String("httpupgrade".to_owned()));
+    let mut upgrade = Map::new();
+    if let Some(options) = options {
+        if let Some(path) = get_str(options, "path") {
+            upgrade.insert("path".to_owned(), JsonValue::String(path.to_owned()));
+        }
+        if let Some(headers) = get_mapping(options, "headers") {
+            let mut headers = mapping_to_json(headers);
+            let mut host = None;
+            if let Some(headers) = headers.as_object_mut() {
+                if let Some((key, value)) = headers
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case("host"))
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                {
+                    host = value.as_str().map(ToOwned::to_owned);
+                    headers.remove(&key);
+                }
+            }
+            if let Some(host) = host {
+                upgrade.insert("host".to_owned(), JsonValue::String(host));
+            }
+            if headers.as_object().is_some_and(|headers| !headers.is_empty()) {
+                upgrade.insert("headers".to_owned(), headers);
+            }
+        }
+        if let Some(host) = get_str(options, "host") {
+            upgrade.insert("host".to_owned(), JsonValue::String(host.to_owned()));
+        }
+    }
+    if !upgrade.is_empty() {
+        stream.insert("httpupgradeSettings".to_owned(), JsonValue::Object(upgrade));
+    }
 }
