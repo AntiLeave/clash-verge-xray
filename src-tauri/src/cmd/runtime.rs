@@ -51,7 +51,7 @@ pub fn take_discarded_keys_notice() -> Option<std::string::String> {
 #[tauri::command]
 #[specta::specta]
 pub fn take_translation_warning_notice() -> Option<std::string::String> {
-    crate::config::take_translation_warning_notice().map(Into::into)
+    crate::config::take_translation_warning_notice()
 }
 
 #[tauri::command]

@@ -222,10 +222,7 @@ impl CoreManager {
         let previous_mask = unsafe { tauri_plugin_clash_verge_sysinfo::libc::umask(0o077) };
         let binary = crate::core::xray::xray_binary_path()
             .ok_or_else(|| anyhow::anyhow!("failed to locate the Xray binary for core {clash_core:?}"))?;
-        let asset_dir = binary
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| config_dir.clone());
+        let asset_dir = binary.parent().map_or_else(|| config_dir.clone(), Path::to_path_buf);
         let command = app_handle
             .shell()
             .command(binary.to_string_lossy().into_owned())

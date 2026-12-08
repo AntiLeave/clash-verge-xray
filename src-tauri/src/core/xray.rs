@@ -222,8 +222,7 @@ pub fn ensure_ports() -> (String, u16) {
 fn free_port() -> u16 {
     TcpListener::bind(("127.0.0.1", 0))
         .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .unwrap_or(19090)
+        .map_or(19090, |address| address.port())
 }
 
 pub async fn api_reachable() -> bool {
@@ -422,14 +421,13 @@ fn parse_rule_provider(content: &str) -> Vec<String> {
         Ok(Value::Mapping(mapping)) => mapping
             .get(Value::String("payload".to_owned()))
             .and_then(Value::as_sequence)
-            .map(|payload| {
+            .map_or_default(|payload| {
                 payload
                     .iter()
                     .filter_map(Value::as_str)
                     .map(ToOwned::to_owned)
                     .collect()
-            })
-            .unwrap_or_default(),
+            }),
         Ok(Value::Sequence(sequence)) => sequence
             .iter()
             .filter_map(Value::as_str)

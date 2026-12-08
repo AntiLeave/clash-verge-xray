@@ -511,15 +511,14 @@ fn append_httpupgrade(stream: &mut Map<String, JsonValue>, options: Option<&Mapp
         if let Some(headers) = get_mapping(options, "headers") {
             let mut headers = mapping_to_json(headers);
             let mut host = None;
-            if let Some(headers) = headers.as_object_mut() {
-                if let Some((key, value)) = headers
+            if let Some(headers) = headers.as_object_mut()
+                && let Some((key, value)) = headers
                     .iter()
                     .find(|(key, _)| key.eq_ignore_ascii_case("host"))
                     .map(|(key, value)| (key.clone(), value.clone()))
-                {
-                    host = value.as_str().map(ToOwned::to_owned);
-                    headers.remove(&key);
-                }
+            {
+                host = value.as_str().map(ToOwned::to_owned);
+                headers.remove(&key);
             }
             if let Some(host) = host {
                 upgrade.insert("host".to_owned(), JsonValue::String(host));

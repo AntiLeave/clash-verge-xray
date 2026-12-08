@@ -27,14 +27,9 @@ impl<R: Runtime, T: Manager<R>> MihomoExt<R> for T {
     }
 }
 
+#[derive(Default)]
 pub struct Builder {
     controller: Option<Arc<dyn Controller>>,
-}
-
-impl Default for Builder {
-    fn default() -> Self {
-        Self { controller: None }
-    }
 }
 
 impl Builder {
