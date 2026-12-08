@@ -324,18 +324,7 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
         "xhttp" | "splithttp" => {
             stream.insert("network".to_owned(), JsonValue::String("xhttp".to_owned()));
             if let Some(options) = get_mapping(proxy, "xhttp-opts").or_else(|| get_mapping(proxy, "splithttp-opts")) {
-                let mut xhttp = Map::new();
-                for (source, target) in [("path", "path"), ("host", "host"), ("mode", "mode"), ("extra", "extra")] {
-                    if let Some(value) = get(options, source) {
-                        xhttp.insert(target.to_owned(), yaml_to_json(value));
-                    }
-                }
-                if let Some(headers) = get_mapping(options, "headers") {
-                    xhttp.insert("headers".to_owned(), mapping_to_json(headers));
-                }
-                if !xhttp.is_empty() {
-                    stream.insert("xhttpSettings".to_owned(), JsonValue::Object(xhttp));
-                }
+                append_xhttp_settings(&mut stream, proxy, options, warnings);
             }
         }
         "kcp" => {
@@ -387,7 +376,7 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
         if let Some(short_id) = get_str(reality_options, "short-id") {
             settings.insert("shortId".to_owned(), JsonValue::String(short_id.to_owned()));
         }
-        if let Some(fingerprint) = get_str(proxy, "client-fingerprint").or_else(|| get_str(proxy, "fingerprint")) {
+        if let Some(fingerprint) = get_str(proxy, "client-fingerprint").filter(|fingerprint| !fingerprint.is_empty()) {
             settings.insert("fingerprint".to_owned(), JsonValue::String(fingerprint.to_owned()));
         }
         stream.insert("realitySettings".to_owned(), JsonValue::Object(settings));
@@ -410,9 +399,7 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
         if !alpn.is_empty() {
             settings.insert("alpn".to_owned(), json!(alpn));
         }
-        if let Some(fingerprint) = get_str(proxy, "client-fingerprint").or_else(|| get_str(proxy, "fingerprint")) {
-            settings.insert("fingerprint".to_owned(), JsonValue::String(fingerprint.to_owned()));
-        }
+        append_tls_client_settings(&mut settings, proxy, warnings);
         if !settings.is_empty() {
             stream.insert("tlsSettings".to_owned(), JsonValue::Object(settings));
         }
@@ -430,6 +417,123 @@ fn stream_settings(proxy: &Mapping, kind: &str, warnings: &mut Vec<String>) -> O
     }
 
     Some(JsonValue::Object(stream))
+}
+
+fn append_tls_client_settings(settings: &mut Map<String, JsonValue>, proxy: &Mapping, warnings: &mut Vec<String>) {
+    if let Some(fingerprint) = get_str(proxy, "client-fingerprint").filter(|fingerprint| !fingerprint.is_empty()) {
+        settings.insert("fingerprint".to_owned(), JsonValue::String(fingerprint.to_owned()));
+    }
+    if let Some(fingerprint) = get_str(proxy, "fingerprint").filter(|fingerprint| !fingerprint.is_empty()) {
+        settings.insert(
+            "pinnedPeerCertSha256".to_owned(),
+            JsonValue::String(fingerprint.to_owned()),
+        );
+    }
+    if let Some(name) = get_str(proxy, "name-cert-verify").filter(|name| !name.is_empty()) {
+        settings.insert("verifyPeerCertByName".to_owned(), JsonValue::String(name.to_owned()));
+    }
+    if let Some(ech) = get_mapping(proxy, "ech-opts").filter(|ech| get_bool(ech, "enable").unwrap_or(false)) {
+        if let Some(config) = get_str(ech, "config").filter(|config| !config.is_empty()) {
+            settings.insert("echConfigList".to_owned(), JsonValue::String(config.to_owned()));
+        } else {
+            warnings.push(format!(
+                "proxy {:?} uses dynamic ECH discovery, which the Xray translator does not support; set ech-opts.config or disable ECH",
+                get_str(proxy, "name").unwrap_or_default()
+            ));
+        }
+    }
+    let certificate = get_str(proxy, "certificate").filter(|certificate| !certificate.is_empty());
+    let private_key = get_str(proxy, "private-key").filter(|private_key| !private_key.is_empty());
+    if certificate.is_some() || private_key.is_some() {
+        let mut entry = Map::new();
+        if let Some(certificate) = certificate {
+            entry.insert(
+                "certificate".to_owned(),
+                JsonValue::Array(vec![JsonValue::String(certificate.to_owned())]),
+            );
+        }
+        if let Some(private_key) = private_key {
+            entry.insert(
+                "key".to_owned(),
+                JsonValue::Array(vec![JsonValue::String(private_key.to_owned())]),
+            );
+        }
+        entry.insert("usage".to_owned(), JsonValue::String("encipherment".to_owned()));
+        settings.insert(
+            "certificates".to_owned(),
+            JsonValue::Array(vec![JsonValue::Object(entry)]),
+        );
+    }
+}
+
+fn append_xhttp_settings(
+    stream: &mut Map<String, JsonValue>,
+    proxy: &Mapping,
+    options: &Mapping,
+    warnings: &mut Vec<String>,
+) {
+    let mut xhttp = Map::new();
+    for (source, target) in [
+        ("path", "path"),
+        ("host", "host"),
+        ("mode", "mode"),
+        ("no-grpc-header", "noGRPCHeader"),
+        ("x-padding-bytes", "xPaddingBytes"),
+        ("x-padding-obfs-mode", "xPaddingObfsMode"),
+        ("x-padding-key", "xPaddingKey"),
+        ("x-padding-header", "xPaddingHeader"),
+        ("x-padding-placement", "xPaddingPlacement"),
+        ("x-padding-method", "xPaddingMethod"),
+        ("uplink-http-method", "uplinkHTTPMethod"),
+        ("session-placement", "sessionIDPlacement"),
+        ("session-key", "sessionIDKey"),
+        ("session-table", "sessionIDTable"),
+        ("session-length", "sessionIDLength"),
+        ("seq-placement", "seqPlacement"),
+        ("seq-key", "seqKey"),
+        ("uplink-data-placement", "uplinkDataPlacement"),
+        ("uplink-data-key", "uplinkDataKey"),
+        ("uplink-chunk-size", "uplinkChunkSize"),
+        ("sc-max-each-post-bytes", "scMaxEachPostBytes"),
+        ("sc-min-posts-interval-ms", "scMinPostsIntervalMs"),
+        ("extra", "extra"),
+    ] {
+        if let Some(value) = get(options, source) {
+            xhttp.insert(target.to_owned(), yaml_to_json(value));
+        }
+    }
+    if let Some(headers) = get_mapping(options, "headers") {
+        xhttp.insert("headers".to_owned(), mapping_to_json(headers));
+    }
+    if let Some(reuse) = get_mapping(options, "reuse-settings") {
+        let mut xmux = Map::new();
+        for (source, target) in [
+            ("max-concurrency", "maxConcurrency"),
+            ("max-connections", "maxConnections"),
+            ("c-max-reuse-times", "cMaxReuseTimes"),
+            ("h-max-request-times", "hMaxRequestTimes"),
+            ("h-max-reusable-secs", "hMaxReusableSecs"),
+            ("h-keep-alive-period", "hKeepAlivePeriod"),
+        ] {
+            if let Some(value) = get(reuse, source) {
+                xmux.insert(target.to_owned(), yaml_to_json(value));
+            }
+        }
+        if !xmux.is_empty() {
+            xhttp.insert("xmux".to_owned(), JsonValue::Object(xmux));
+        }
+    }
+    for key in ["download-settings", "max-receive-buffer-per-stream"] {
+        if get(options, key).is_some() {
+            warnings.push(format!(
+                "proxy {:?} uses xhttp-opts.{key}, which the Xray translator does not support; ignored",
+                get_str(proxy, "name").unwrap_or_default()
+            ));
+        }
+    }
+    if !xhttp.is_empty() {
+        stream.insert("xhttpSettings".to_owned(), JsonValue::Object(xhttp));
+    }
 }
 
 pub(crate) fn set_dialer_proxy(outbound: &mut Map<String, JsonValue>, dialer: &str) {

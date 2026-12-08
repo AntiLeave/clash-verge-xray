@@ -410,6 +410,138 @@ proxies:
     }
 
     #[test]
+    fn xhttp_options_are_mapped_to_xray_fields() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: node
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    network: xhttp
+    tls: true
+    servername: example.com
+    xhttp-opts:
+      path: /api
+      host: example.com
+      mode: packet-up
+      uplink-http-method: PUT
+      x-padding-bytes: 64-128
+      x-padding-obfs-mode: true
+      x-padding-method: tokenish
+      x-padding-placement: query
+      x-padding-key: sig
+      session-placement: header
+      session-key: X-Auth-Token
+      seq-placement: query
+      seq-key: chunk
+      no-grpc-header: true
+      reuse-settings:
+        max-connections: 4-8
+        c-max-reuse-times: 10
+",
+        );
+        let xhttp = outbound(&translation, "proxy:node")
+            .pointer("/streamSettings/xhttpSettings")
+            .expect("xhttp settings should exist");
+        for (key, value) in [
+            ("path", "/api"),
+            ("host", "example.com"),
+            ("mode", "packet-up"),
+            ("uplinkHTTPMethod", "PUT"),
+            ("xPaddingBytes", "64-128"),
+            ("xPaddingMethod", "tokenish"),
+            ("xPaddingPlacement", "query"),
+            ("xPaddingKey", "sig"),
+            ("sessionIDPlacement", "header"),
+            ("sessionIDKey", "X-Auth-Token"),
+            ("seqPlacement", "query"),
+            ("seqKey", "chunk"),
+        ] {
+            assert_eq!(xhttp.get(key).and_then(JsonValue::as_str), Some(value), "{key}");
+        }
+        assert_eq!(xhttp.get("xPaddingObfsMode").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(xhttp.get("noGRPCHeader").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            xhttp.pointer("/xmux/maxConnections").and_then(JsonValue::as_str),
+            Some("4-8")
+        );
+        assert_eq!(
+            xhttp.pointer("/xmux/cMaxReuseTimes").and_then(JsonValue::as_u64),
+            Some(10)
+        );
+    }
+
+    #[test]
+    fn static_ech_config_is_mapped_to_tls_settings() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: node
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    tls: true
+    ech-opts:
+      enable: true
+      config: AQIDBA==
+",
+        );
+        assert_eq!(
+            outbound(&translation, "proxy:node")
+                .pointer("/streamSettings/tlsSettings/echConfigList")
+                .and_then(JsonValue::as_str),
+            Some("AQIDBA==")
+        );
+    }
+
+    #[test]
+    fn tls_client_identity_and_pins_are_mapped() {
+        let translation = translate_yaml(
+            r"
+proxies:
+  - name: node
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    tls: true
+    client-fingerprint: chrome
+    fingerprint: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    name-cert-verify: example.com
+    certificate: fake-certificate
+    private-key: fake-key
+",
+        );
+        let tls = outbound(&translation, "proxy:node")
+            .pointer("/streamSettings/tlsSettings")
+            .expect("tls settings should exist");
+        assert_eq!(tls.get("fingerprint").and_then(JsonValue::as_str), Some("chrome"));
+        assert_eq!(
+            tls.get("pinnedPeerCertSha256").and_then(JsonValue::as_str),
+            Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        );
+        assert_eq!(
+            tls.get("verifyPeerCertByName").and_then(JsonValue::as_str),
+            Some("example.com")
+        );
+        assert_eq!(
+            tls.pointer("/certificates/0/certificate/0").and_then(JsonValue::as_str),
+            Some("fake-certificate")
+        );
+        assert_eq!(
+            tls.pointer("/certificates/0/key/0").and_then(JsonValue::as_str),
+            Some("fake-key")
+        );
+        assert_eq!(
+            tls.pointer("/certificates/0/usage").and_then(JsonValue::as_str),
+            Some("encipherment")
+        );
+    }
+
+    #[test]
     fn dialer_proxy_group_resolves_to_its_selected_member() {
         let yaml = r"
 proxies:
