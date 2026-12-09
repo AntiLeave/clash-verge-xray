@@ -33,6 +33,7 @@
 - 修复 XHTTP `download-settings` 未生效，下载连接现使用独立服务器与传输配置
 - 修复 TLS 客户端证书、证书指纹和 ECH 配置未映射到 Xray，动态 ECH 自动使用当前 DNS
 - 修复代理列表测速只测一次握手，改为双请求真连接延迟并支持并发探针
+- 修复 IPv6 fake-ip 每次启动提示 `dns.fake-ip-range6` 不受支持，现按配置生成 IPv6 fake-ip 池
 
 </details>
 

@@ -69,7 +69,6 @@ pub(crate) fn build_dns(
         "direct-nameserver",
         "respect-rules",
         "fake-ip-filter-mode",
-        "fake-ip-range6",
         "listen",
     ] {
         if get(dns_config, key).is_some() {
@@ -152,11 +151,14 @@ pub(crate) fn build_dns(
     let fakedns = if fake_ip {
         let ip_pool =
             get_str(dns_config, "fake-ip-range").map_or_else(|| "198.18.0.0/16".to_owned(), ToOwned::to_owned);
-        let ip_pool = cidr_network(&ip_pool, warnings);
+        let ip_pool = cidr_network(&ip_pool, false, "fake-ip-range", warnings);
         if ipv6 {
+            let ip_pool6 =
+                get_str(dns_config, "fake-ip-range6").map_or_else(|| "2001:2::/48".to_owned(), ToOwned::to_owned);
+            let ip_pool6 = cidr_network(&ip_pool6, true, "fake-ip-range6", warnings);
             Some(json!([
                 { "ipPool": ip_pool, "poolSize": 32768 },
-                { "ipPool": "2001:2::/48", "poolSize": 32768 }
+                { "ipPool": ip_pool6, "poolSize": 32768 }
             ]))
         } else {
             Some(json!({ "ipPool": ip_pool, "poolSize": 65535 }))
@@ -278,21 +280,22 @@ fn default_dns(ipv6: bool) -> DnsPlan {
     }
 }
 
-fn cidr_network(cidr: &str, warnings: &mut Vec<String>) -> String {
+fn cidr_network(cidr: &str, ipv6: bool, key: &str, warnings: &mut Vec<String>) -> String {
+    let default = if ipv6 { "2001:2::/48" } else { "198.18.0.0/16" };
     let Some((address, prefix)) = cidr.split_once('/') else {
-        warnings.push(format!("fake-ip-range {cidr:?} is not a CIDR; using default"));
-        return "198.18.0.0/16".to_owned();
+        warnings.push(format!("dns.{key} {cidr:?} is not a CIDR; using default"));
+        return default.to_owned();
     };
     let Ok(prefix) = prefix.parse::<u8>() else {
-        warnings.push(format!("fake-ip-range {cidr:?} has an invalid prefix; using default"));
-        return "198.18.0.0/16".to_owned();
+        warnings.push(format!("dns.{key} {cidr:?} has an invalid prefix; using default"));
+        return default.to_owned();
     };
     let Ok(address) = address.parse::<IpAddr>() else {
-        warnings.push(format!("fake-ip-range {cidr:?} has an invalid address; using default"));
-        return "198.18.0.0/16".to_owned();
+        warnings.push(format!("dns.{key} {cidr:?} has an invalid address; using default"));
+        return default.to_owned();
     };
-    match address {
-        IpAddr::V4(address) => {
+    match (address, ipv6) {
+        (IpAddr::V4(address), false) => {
             let value = u32::from(address);
             let mask = if prefix == 0 {
                 0
@@ -301,7 +304,7 @@ fn cidr_network(cidr: &str, warnings: &mut Vec<String>) -> String {
             };
             format!("{}/{}", Ipv4Addr::from(value & mask), prefix.min(32))
         }
-        IpAddr::V6(address) => {
+        (IpAddr::V6(address), true) => {
             let value = u128::from(address);
             let mask = if prefix == 0 {
                 0
@@ -309,6 +312,13 @@ fn cidr_network(cidr: &str, warnings: &mut Vec<String>) -> String {
                 u128::MAX << (128 - prefix.min(128))
             };
             format!("{}/{}", Ipv6Addr::from(value & mask), prefix.min(128))
+        }
+        _ => {
+            warnings.push(format!(
+                "dns.{key} {cidr:?} is not an IPv{} CIDR; using default",
+                if ipv6 { 6 } else { 4 }
+            ));
+            default.to_owned()
         }
     }
 }

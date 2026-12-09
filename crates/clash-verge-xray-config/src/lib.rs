@@ -1001,4 +1001,31 @@ dns:
             Some("domain:example.com")
         );
     }
+
+    #[test]
+    fn dns_fake_ip_range6_configures_the_ipv6_fake_pool() {
+        let translation = translate_yaml(
+            r"
+ipv6: true
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.0/16
+  fake-ip-range6: fc00::/64
+",
+        );
+        assert_eq!(
+            translation
+                .config
+                .pointer("/fakedns/1/ipPool")
+                .and_then(JsonValue::as_str),
+            Some("fc00::/64")
+        );
+        assert!(
+            !translation
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("fake-ip-range6"))
+        );
+    }
 }
